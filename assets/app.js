@@ -155,8 +155,8 @@ const ECRANS = {
       h('p', { class: 'doux petit' }, S.devoirs_lus ? `École Directe lu ${quand(S.devoirs_lus)}. « C'est fait » reste ici, ton prof ne le voit pas.` : ''));
   },
   agenda() {
-    const choixVue = h('div', { class: 'seg vues', role: 'group', 'aria-label': 'Affichage' }, [['jour', 'Jour'], ['mois', 'Mois']].map(([k, n]) => h('button', { 'aria-pressed': String(vueAgenda === k), onclick: () => { vueAgenda = k; if (k === 'mois') moisVu = jourDe(jourVu); dessine(); } }, n)));
-    return h('div', {}, choixVue, vueAgenda === 'jour' ? ecranJour() : ECRANS.mois());
+    const choixVue = h('div', { class: 'seg vues', role: 'group', 'aria-label': 'Affichage' }, [['jour', 'Jour'], ['semaine', 'Semaine'], ['mois', 'Mois']].map(([k, n]) => h('button', { 'aria-pressed': String(vueAgenda === k), onclick: () => { vueAgenda = k; if (k === 'mois') moisVu = jourDe(jourVu); dessine(); } }, n)));
+    return h('div', {}, choixVue, vueAgenda === 'jour' ? ecranJour() : vueAgenda === 'semaine' ? ecranSemaine() : ECRANS.mois());
   },
   mois() {
     const tous = evenements(), src = [...new Set(tous.map(e => e.source))], ev = tous.filter(e => !caches.has(e.source)), deb = new Date(moisVu.getFullYear(), moisVu.getMonth(), 1), d0 = new Date(deb); d0.setDate(1 - (deb.getDay() + 6) % 7);
@@ -193,19 +193,45 @@ const ECRANS = {
   }
 };
 const minutes = x => +x.slice(0, 2) * 60 + +x.slice(3, 5);
-function ecranJour() {
-  const bouge = n => { const x = jourDe(jourVu); x.setDate(x.getDate() + n); jourVu = iso(x); dessine(); }, auj = iso(new Date()), dc = S.cours || [], c = dc.filter(x => x.date === jourVu), ev = evenements().filter(e => e.date === jourVu);
-  const conge = c.some(x => x.conge), reels = c.filter(x => !x.conge), entier = ev.filter(e => !e.heure && e.source !== 'Devoirs'), dv = vue.devoirs(), dj = dv.filter(x => x.date === jourVu), dvs = dv.find(x => !x.fait && x.date > jourVu), suivant = dc.find(x => !x.conge && x.date > jourVu);
-  const l = [...reels.map(x => ({ d: minutes(x.debut), f: minutes(x.fin), t: matiere(x.matiere), h: `${x.debut} - ${x.fin}`, s: [x.salle === 'ext' ? 'extérieur' : x.salle === 'SPORT' ? '' : x.salle && 'salle ' + x.salle, x.prof].filter(Boolean).join(', '), c: MATIERES[x.matiere]?.[1] || '#8b95a1', etat: x.annule ? 'Annulé' : x.modifie ? 'Modifié' : '', annule: x.annule })),
+const PX = 1.15, COURT = { 'MATH EXP': 'Maths exp.', 'ENS. SC': 'Ens. sci.', 'ACCOMPAGNEMT. PERSO.': 'AP', 'HISTOIRE-GEOGRAPHIE': 'Hist-géo', 'ENS CULT RELIG': 'Culture relig.' };
+function blocs(date) {
+  const reels = (S.cours || []).filter(x => x.date === date && !x.conge), ev = evenements().filter(e => e.date === date);
+  const l = [...reels.map(x => ({ d: minutes(x.debut), f: minutes(x.fin), t: matiere(x.matiere), mini: COURT[x.matiere] || matiere(x.matiere), salle: x.salle, h: `${x.debut} - ${x.fin}`, s: [x.salle === 'ext' ? 'extérieur' : x.salle === 'SPORT' ? '' : x.salle && 'salle ' + x.salle, x.prof].filter(Boolean).join(', '), c: MATIERES[x.matiere]?.[1] || '#8b95a1', etat: x.annule ? 'Annulé' : x.modifie ? 'Modifié' : '', annule: x.annule })),
     ...ev.filter(e => e.heure).map(e => { const a = minutes(e.heure), z = e.fin ? minutes(e.fin) : a + 30; return { d: a, f: Math.max(z, a + 30), t: e.nom, h: e.fin && e.fin !== e.heure ? `${e.heure} - ${e.fin}` : e.heure, s: e.source, c: couleur(e.source), perso: true }; })].sort((x, y) => x.d - y.d || y.f - x.f);
   // Ce qui se chevauche se partage la largeur
   for (let i = 0; i < l.length;) { let fin = l[i].f, j = i; const cols = []; while (j < l.length && (j === i || l[j].d < fin)) { const k = cols.findIndex(z => z <= l[j].d); l[j].col = k < 0 ? cols.push(0) - 1 : k; cols[l[j].col] = l[j].f; fin = Math.max(fin, l[j].f); j++; } for (; i < j; i++) l[i].n = cols.length; }
-  const h0 = Math.floor(Math.min(480, ...l.map(x => x.d)) / 60), h1 = Math.ceil(Math.max(1080, ...l.map(x => x.f)) / 60), PX = 1.15, t = h('div', { class: 'journee' }); t.style.height = (h1 - h0) * 60 * PX + 'px';
+  return l;
+}
+const bornes = l => ({ h0: Math.floor(Math.min(480, ...l.map(x => x.d)) / 60), h1: Math.ceil(Math.max(1080, ...l.map(x => x.f)) / 60) });
+function grilleHeures(h0, h1) {
+  const t = h('div', { class: 'journee' }); t.style.height = (h1 - h0) * 60 * PX + 'px';
   for (let i = h0; i < h1; i++) { const x = h('span', { class: 'heure' }, `${i}h`); x.style.top = (i - h0) * 60 * PX + 'px'; t.append(x); }
-  const zone = h('div', { class: 'zone' }); t.append(zone);
-  for (const x of l) { const b = h('div', { class: 'cours' + (x.annule ? ' annule' : '') + (x.f - x.d < 40 ? ' court' : ''), c: x.c }, h('p', { class: 'titre' }, x.t, x.etat ? h('span', { class: 'marque' }, x.etat) : null), h('p', { class: 'petit' }, x.h + (x.s ? ', ' + x.s : '')));
+  return t;
+}
+function pose(zone, l, h0, h1, date, mini) {
+  for (const x of l) { const b = h('div', { class: 'cours' + (x.annule ? ' annule' : '') + (x.f - x.d < 40 ? ' court' : ''), c: x.c, title: mini ? `${x.t}, ${x.h}${x.s ? ', ' + x.s : ''}` : null }, mini ? [h('p', { class: 'titre' }, x.mini || x.t), h('p', { class: 'petit' }, x.etat || (x.perso ? x.h : x.salle || ''))] : [h('p', { class: 'titre' }, x.t, x.etat ? h('span', { class: 'marque' }, x.etat) : null), h('p', { class: 'petit' }, x.h + (x.s ? ', ' + x.s : ''))]);
     b.style.top = (x.d - h0 * 60) * PX + 'px'; b.style.height = (x.f - x.d) * PX - 3 + 'px'; b.style.left = x.col / x.n * 100 + '%'; b.style.width = `calc(${100 / x.n}% - 3px)`; zone.append(b); }
-  const m = new Date().getHours() * 60 + new Date().getMinutes(); if (jourVu === auj && m > h0 * 60 && m < h1 * 60) { const x = h('div', { class: 'maintenant' }); x.style.top = (m - h0 * 60) * PX + 'px'; zone.append(x); }
+  const m = new Date().getHours() * 60 + new Date().getMinutes(); if (date === iso(new Date()) && m > h0 * 60 && m < h1 * 60) { const x = h('div', { class: 'maintenant' }); x.style.top = (m - h0 * 60) * PX + 'px'; zone.append(x); }
+}
+function ecranSemaine() {
+  const auj = iso(new Date()), lundi = jourDe(jourVu); lundi.setDate(lundi.getDate() - (lundi.getDay() + 6) % 7);
+  const bouge = n => { const x = new Date(lundi); x.setDate(x.getDate() + 7 * n); jourVu = iso(x); dessine(); }, ouvre = j => { jourVu = j; vueAgenda = 'jour'; dessine(); scrollTo(0, 0); }, tous = evenements(), dc = S.cours || [];
+  const sem = Array.from({ length: 7 }, (_, i) => iso(new Date(lundi.getFullYear(), lundi.getMonth(), lundi.getDate() + i))), prises = sem.map(j => ({ j, l: blocs(j), e: tous.filter(e => e.date === j && !e.heure), conge: dc.some(x => x.date === j && x.conge) }));
+  const cols = prises.filter((x, i) => i < 5 || x.l.length || x.e.length), { h0, h1 } = bornes(cols.flatMap(x => x.l)), dv = vue.devoirs().filter(x => sem.includes(x.date)), reste = tous.filter(e => sem.includes(e.date) && !e.heure && e.source !== 'Devoirs'), aCours = dc.some(x => sem.includes(x.date) && !x.conge), suivant = dc.find(x => !x.conge && x.date > sem[6]);
+  const court = (j, o) => jourDe(j).toLocaleDateString('fr-FR', o), N = cols.length, large = e => { e.style.gridTemplateColumns = `repeat(${N}, minmax(0, 1fr))`; return e; };
+  const tete = large(h('div', { class: 'semtete' }, cols.map(x => h('button', { class: x.j === auj ? 'auj' : null, 'aria-label': `Ouvrir ${dit(x.j)}`, onclick: () => ouvre(x.j) }, h('span', {}, court(x.j, { weekday: 'short' }).replace('.', '')), h('i', {}, String(jourDe(x.j).getDate())), h('div', { class: 'puces' }, x.e.slice(0, 4).map(e => h('span', { class: 'point', c: couleur(e.source), title: e.nom })))))));
+  const t = grilleHeures(h0, h1), z = large(h('div', { class: 'zone semaine' }, cols.map(x => { const c = h('div', { class: 'col' + (x.conge ? ' conge' : '') }); pose(c, x.l, h0, h1, x.j, true); return c; }))); t.append(z);
+  return h('div', {}, h('div', { class: 'ligne jours' }, h('button', { 'aria-label': 'Semaine précédente', onclick: () => bouge(-1) }, '‹'), h('h2', { class: 'pousse' }, `${court(sem[0], { day: 'numeric', month: sem[0].slice(0, 7) === sem[6].slice(0, 7) ? undefined : 'short' })} au ${court(sem[6], { day: 'numeric', month: 'long' })}`), sem.includes(auj) ? null : h('button', { onclick: () => { jourVu = auj; dessine(); } }, "Aujourd'hui"), h('button', { 'aria-label': 'Semaine suivante', onclick: () => bouge(1) }, '›')),
+    !aCours ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, prises.some(x => x.conge) ? 'Vacances, pas de cours' : "L'emploi du temps de cette semaine n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, 'Voir la semaine de reprise') : null) : null,
+    tete, cols.some(x => x.l.length) ? t : null,
+    reste.length ? h('section', { class: 'bloc sans' }, h('h2', {}, 'À ne pas oublier'), h('ul', { class: 'liste' }, reste.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, `${dit(e.date)}, ${e.source}`)))))) : null,
+    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs de la semaine'), dv.length ? [...new Set(dv.map(x => x.date))].map(j => h('div', { class: 'devjour' }, h('p', { class: 'etat' }, 'Pour ' + dit(j)), h('ul', { class: 'liste' }, dv.filter(x => x.date === j).map(ligneDevoir)))) : rien('Aucun devoir à rendre.')),
+    S.cours_lus ? h('p', { class: 'doux petit' }, `Touche un jour pour voir le détail. Emploi du temps lu ${quand(S.cours_lus)}.`) : null);
+}
+function ecranJour() {
+  const bouge = n => { const x = jourDe(jourVu); x.setDate(x.getDate() + n); jourVu = iso(x); dessine(); }, auj = iso(new Date()), dc = S.cours || [], c = dc.filter(x => x.date === jourVu), ev = evenements().filter(e => e.date === jourVu);
+  const conge = c.some(x => x.conge), reels = c.filter(x => !x.conge), entier = ev.filter(e => !e.heure && e.source !== 'Devoirs'), dv = vue.devoirs(), dj = dv.filter(x => x.date === jourVu), dvs = dv.find(x => !x.fait && x.date > jourVu), suivant = dc.find(x => !x.conge && x.date > jourVu);
+  const l = blocs(jourVu), { h0, h1 } = bornes(l), t = grilleHeures(h0, h1), zone = h('div', { class: 'zone' }); pose(zone, l, h0, h1, jourVu); t.append(zone);
   const connu = dc.length && jourVu <= dc.at(-1).date && jourVu >= dc[0].date, we = [0, 6].includes(jourDe(jourVu).getDay());
   return h('div', {}, h('div', { class: 'ligne jours' }, h('button', { 'aria-label': 'Jour précédent', onclick: () => bouge(-1) }, '‹'), h('h2', { class: 'pousse' }, jourDe(jourVu).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, x => x.toUpperCase())), jourVu !== auj ? h('button', { onclick: () => { jourVu = auj; dessine(); } }, "Aujourd'hui") : null, h('button', { 'aria-label': 'Jour suivant', onclick: () => bouge(1) }, '›')),
     entier.length ? h('ul', { class: 'liste entier' }, entier.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, e.source))))) : null,
