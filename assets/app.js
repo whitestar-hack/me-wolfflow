@@ -92,8 +92,12 @@ async function ordre(o, local) {
   o = { ...o, n: b(nacl.randomBytes(12)), t0: Date.now() }; const n = nacl.randomBytes(24), z = nacl.secretbox(E.encode(JSON.stringify(o)), n, cle), t = new Uint8Array(24 + z.length); t.set(n); t.set(z, 24);
   try { await fetch(S.form.url, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: new URLSearchParams({ [S.form.champ]: b(t) }) }); }
   catch { dis("Pas envoyé : vérifie ta connexion et recommence."); return false; }
-  attente.push({ ...o, ...(local || {}), bloc: undefined }); gardeAttente(); dessine(); return true;
+  attente.push({ ...o, ...(local || {}), bloc: undefined }); gardeAttente(); dessine();
+  // Sonnette : réveille Aline tout de suite. Aucune donnée dedans ; sans elle, l'ordre est lu au passage suivant.
+  if (S.form.sonnette) { fetch(`https://ntfy.sh/${S.form.sonnette}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: 'clic' }).catch(() => { }); clearTimeout(suivi); suivi = setTimeout(() => charge(), 12e3); setTimeout(() => { if (attente.length) charge(); }, 3e4); }
+  return true;
 }
+let suivi;
 const enAttente = (a, id) => attente.findLast(o => o.a === a && o.id === id);
 // Ce qui est affiché = dernières données + actions envoyées mais pas encore confirmées
 const vue = {
