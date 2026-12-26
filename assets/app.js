@@ -90,11 +90,12 @@ function gardeAttente() { const n = nacl.randomBytes(24); localStorage.setItem(P
 function relitAttente() { const x = lire(P), t = x && nacl.secretbox.open(d(x.z), d(x.n), cle); attente = t ? JSON.parse(D.decode(t)) : []; }
 async function ordre(o, local) {
   o = { ...o, n: b(nacl.randomBytes(12)), t0: Date.now() }; const n = nacl.randomBytes(24), z = nacl.secretbox(E.encode(JSON.stringify(o)), n, cle), t = new Uint8Array(24 + z.length); t.set(n); t.set(z, 24);
+  if (S.form.sonnette) sonne(S.form.sonnette, b(t)); // réveille Aline tout de suite avec l'ordre chiffré ; le formulaire reste la voie sûre
   try { await fetch(S.form.url, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: new URLSearchParams({ [S.form.champ]: b(t) }) }); }
   catch { dis("Pas envoyé : vérifie ta connexion et recommence."); return false; }
   attente.push({ ...o, ...(local || {}), bloc: undefined }); gardeAttente(); dessine();
-  // Sonnette : réveille Aline tout de suite avec l'ordre chiffré. Sans elle, il est lu dans le formulaire au passage suivant.
-  if (S.form.sonnette) { sonne(S.form.sonnette, b(t)); clearTimeout(suivi); suivi = setTimeout(() => charge(), 12e3); setTimeout(() => { if (attente.length) charge(); }, 3e4); }
+  clearTimeout(suivi); suivi = setTimeout(() => charge(), 12e3);
+  setTimeout(async () => { if (!attente.some(x => x.n === o.n)) return; if (S?.form.sonnette) sonne(S.form.sonnette, b(t)); await pause(12e3); if (attente.length) charge(); }, 2e4);
   return true;
 }
 let suivi;
