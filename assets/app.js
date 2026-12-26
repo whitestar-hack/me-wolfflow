@@ -93,11 +93,17 @@ async function ordre(o, local) {
   try { await fetch(S.form.url, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: new URLSearchParams({ [S.form.champ]: b(t) }) }); }
   catch { dis("Pas envoyé : vérifie ta connexion et recommence."); return false; }
   attente.push({ ...o, ...(local || {}), bloc: undefined }); gardeAttente(); dessine();
-  // Sonnette : réveille Aline tout de suite. Aucune donnée dedans ; sans elle, l'ordre est lu au passage suivant.
-  if (S.form.sonnette) { fetch(`https://ntfy.sh/${S.form.sonnette}`, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: 'clic' }).catch(() => { }); clearTimeout(suivi); suivi = setTimeout(() => charge(), 12e3); setTimeout(() => { if (attente.length) charge(); }, 3e4); }
+  // Sonnette : réveille Aline tout de suite avec l'ordre chiffré. Sans elle, il est lu dans le formulaire au passage suivant.
+  if (S.form.sonnette) { sonne(S.form.sonnette, b(t)); clearTimeout(suivi); suivi = setTimeout(() => charge(), 12e3); setTimeout(() => { if (attente.length) charge(); }, 3e4); }
   return true;
 }
 let suivi;
+function sonne(sujet, texte) { // MQTT 3.1.1 : connexion, un message, au revoir
+  const s2 = x => { const o = E.encode(x); return [o.length >> 8, o.length & 255, ...o]; }, pq = (t, c) => { const l = []; let n = c.length; do { l.push((n & 127) | (n > 127 ? 128 : 0)); n >>= 7; } while (n); return new Uint8Array([t, ...l, ...c]); };
+  try { const w = new WebSocket('wss://broker.hivemq.com:8884/mqtt', 'mqtt'); w.binaryType = 'arraybuffer';
+    w.onopen = () => w.send(pq(0x10, [...s2('MQTT'), 4, 2, 0, 30, ...s2('wf' + Math.random().toString(36).slice(2, 14))]));
+    w.onmessage = e => { const r = new Uint8Array(e.data); if (r[0] === 0x20 && r[3] === 0) { w.send(pq(0x30, [...s2(sujet), ...E.encode(texte)])); w.send(new Uint8Array([0xe0, 0])); } setTimeout(() => w.close(), 1500); }; } catch { }
+}
 const enAttente = (a, id) => attente.findLast(o => o.a === a && o.id === id);
 // Ce qui est affiché = dernières données + actions envoyées mais pas encore confirmées
 const vue = {
