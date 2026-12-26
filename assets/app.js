@@ -1,0 +1,213 @@
+'use strict';
+// Tableau de bord privé. Ce code est public, les données non : elles arrivent chiffrées (NaCl) et ne s'ouvrent
+// qu'avec la clé de cet appareil, elle-même protégée par le mot de passe de Timothée.
+const ALINE = 'f_wB-KIQ_Kq3Mw5l8qfhgw044mQHbWDcrlDYtN6O_l4', REPO = 'whitestar-hack/me-wolfflow';
+const E = new TextEncoder(), D = new TextDecoder(), K = 'me-appareil', P = 'me-attente';
+const b = u => { let s = ''; for (const x of u) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const d = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const $ = s => document.querySelector(s), app = $('#app');
+function h(t, p = {}, ...enfants) {
+  const e = document.createElement(t);
+  for (const [k, v] of Object.entries(p || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'c') e.style.setProperty('--c', v); else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...enfants.flat(9).filter(x => x != null && x !== false)); return e;
+}
+const TRACES = { accueil: 'M3 11l9-7 9 7v9H3zM10 20v-6h4v6', mails: 'M3 6h18v12H3zM3 7l9 7 9-7', devoirs: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 9h6M9 13h6', agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', taches: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7', sites: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c5 6 5 12 0 18M12 3c-5 6-5 12 0 18', coffre: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', verrou: 'M9 4H4v16h5M14 8l4 4-4 4M18 12H9', notes: 'M5 4h14v10l-6 6H5zM19 14h-6v6M8 9h8M8 13h3', maj: 'M20 11a8 8 0 10-2 6M20 5v6h-6' };
+function icone(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', TRACES[n]); s.append(p); return s; }
+let minuteur; function dis(t) { const a = $('#annonce'); a.textContent = t; a.classList.add('vu'); clearTimeout(minuteur); minuteur = setTimeout(() => a.classList.remove('vu'), 4500); }
+const lire = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const derive = (mdp, sel) => scrypt.scrypt(E.encode(mdp.normalize('NFKC')), sel, 32768, 8, 1, 32);
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const lienSur = u => /^https?:\/\//i.test(u || '') ? u : null;
+const texteLie = t => (t || '').split(/(https?:\/\/[^\s<>"]+)/).map((x, i) => i % 2 ? h('a', { href: x, target: '_blank', rel: 'noopener noreferrer' }, x) : x);
+
+let secrete = null, cle = null, S = null, page = 'accueil', attente = [], coffreCle = null, coffreFin, actif = Date.now(), panneReseau = false;
+let filtreMail = 'faire', filtreTache = 'ouvertes', moisVu = new Date(), jourVu = iso(new Date()), caches = new Set(), ouverts = new Set();
+function iso(x) { return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
+const jourDe = s => { const [a, m, j] = s.split('-'); return new Date(a, m - 1, j); };
+const dit = s => { const n = Math.round((jourDe(s) - jourDe(iso(new Date()))) / 864e5); return n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : n === -1 ? 'hier' : jourDe(s).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); };
+const quand = t => { const x = new Date(t * 1000); return iso(x) === iso(new Date()) ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+
+// ---------- entrée ----------
+async function idAppareil(pub) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', pub))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16); }
+function entree() {
+  const a = lire(K); a ? ecranMdp() : ecranCreation();
+}
+function champMdp(nom, auto) { return h('input', { type: 'password', autocomplete: auto, 'aria-label': nom, required: true }); }
+function ecranCreation() {
+  const x = champMdp('Mot de passe', 'new-password'), y = champMdp('Le même mot de passe', 'new-password'), m = h('p', { class: 'rouge', role: 'alert' }), go = h('button', { class: 'fort', type: 'submit' }, 'Créer le mot de passe');
+  app.replaceChildren(h('form', { class: 'entree', onsubmit: async e => {
+    e.preventDefault(); if (x.value.length < 10) return m.textContent = 'Il faut au moins 10 caractères.'; if (x.value !== y.value) return m.textContent = 'Les deux mots de passe sont différents.';
+    go.disabled = true; m.textContent = ''; go.textContent = 'Un instant…'; await pause(50);
+    const p = nacl.box.keyPair(), sel = nacl.randomBytes(16), n = nacl.randomBytes(24), z = nacl.secretbox(p.secretKey, n, await derive(x.value, sel));
+    localStorage.setItem(K, JSON.stringify({ pub: b(p.publicKey), sel: b(sel), n: b(n), z: b(z) })); secrete = p.secretKey; actif = Date.now(); charge(true);
+  } }, h('h1', {}, 'Choisis ton mot de passe'), h('p', { class: 'doux' }, 'Il ouvre ton tableau de bord sur cet appareil. Personne ne peut le retrouver à ta place.'), h('label', {}, 'Mot de passe', x), h('label', {}, 'Encore une fois', y), m, go));
+}
+function ecranMdp() {
+  const x = champMdp('Mot de passe', 'current-password'), m = h('p', { class: 'rouge', role: 'alert' }), go = h('button', { class: 'fort', type: 'submit' }, 'Ouvrir');
+  app.replaceChildren(h('form', { class: 'entree', onsubmit: async e => {
+    e.preventDefault(); go.disabled = true; m.textContent = ''; go.textContent = 'Ouverture…'; await pause(50);
+    const a = lire(K), s = nacl.secretbox.open(d(a.z), d(a.n), await derive(x.value, d(a.sel)));
+    if (!s) { await pause(600); go.disabled = false; go.textContent = 'Ouvrir'; m.textContent = 'Mot de passe incorrect.'; x.select(); return; }
+    secrete = s; actif = Date.now(); charge(true);
+  } }, h('h1', {}, 'Bonjour Timothée'), h('label', {}, 'Mot de passe', x), m, go, h('button', { type: 'button', class: 'nu', onclick: () => { if (confirm('Effacer cet appareil ? Il faudra choisir un nouveau mot de passe et le faire autoriser par Aline.')) { localStorage.clear(); entree(); } } }, 'Mot de passe oublié'))); x.focus();
+}
+function ecranAutorisation() {
+  const code = 'APPAREIL1.' + lire(K).pub;
+  app.replaceChildren(h('div', { class: 'entree' }, h('h1', {}, 'Fais autoriser cet appareil'), h('p', { class: 'doux' }, "Envoie ce code à Aline dans votre discussion. Il n'est pas secret. Reviens ensuite ici."), h('textarea', { readonly: true, rows: '3', 'aria-label': 'Code de cet appareil' }, code),
+    h('button', { class: 'fort', onclick: () => copie(code) }, 'Copier le code'), h('button', { onclick: () => charge(true) }, "C'est autorisé, ouvrir")));
+}
+function verrouille() { secrete = cle = S = coffreCle = null; attente = []; document.querySelectorAll('.voile,.postit,.editeur').forEach(e => e.remove()); entree(); }
+async function copie(t) { try { await navigator.clipboard.writeText(t); dis('Copié.'); } catch { dis('Copie refusée par le navigateur : sélectionne le texte à la main.'); } }
+
+// ---------- données ----------
+async function telecharge() {
+  const t = Date.now(), essais = [[`https://api.github.com/repos/${REPO}/contents/d.json?ref=data&t=${t}`, { Accept: 'application/vnd.github.raw+json' }], [`https://raw.githubusercontent.com/${REPO}/data/d.json?t=${t}`, {}]];
+  for (const [u, headers] of essais) try { const r = await fetch(u, { headers, cache: 'no-store' }); if (r.ok) return await r.json(); } catch { }
+  throw new Error('réseau');
+}
+async function charge(premier) {
+  if (!secrete) return;
+  try {
+    const r = await telecharge(); if (!secrete) return;
+    const i = await idAppareil(d(lire(K).pub)), x = r.appareils[i]; if (!x) return ecranAutorisation();
+    const o = d(x), k = nacl.box.open(o.slice(24), o.slice(0, 24), d(ALINE), secrete), z = d(r.z), t = k && nacl.secretbox.open(z.slice(24), z.slice(0, 24), k);
+    if (!t) throw new Error('clé');
+    cle = k; const neuf = JSON.parse(D.decode(t)); if (S && neuf.maj < S.maj) return; // une copie plus ancienne ne remplace jamais la plus récente
+    S = neuf; panneReseau = false; if (premier) relitAttente();
+    for (const o of attente.filter(o => S.retours[o.n])) if (!S.retours[o.n].ok) dis("Une action n'a pas marché : " + (o.dit || o.a) + '.');
+    attente = attente.filter(o => !S.retours[o.n] && Date.now() - o.t0 < 1728e5); gardeAttente();
+  } catch (e) {
+    panneReseau = true; if (premier && !S) { app.replaceChildren(h('div', { class: 'entree' }, h('h1', {}, "Je n'arrive pas à charger tes données"), h('p', { class: 'doux' }, e.message === 'clé' ? 'Les données ne correspondent pas à cet appareil. Demande à Aline.' : 'Vérifie ta connexion, puis réessaie.'), h('button', { class: 'fort', onclick: () => charge(true) }, 'Réessayer'))); return; }
+  }
+  if (premier || !occupe()) dessine();
+}
+const occupe = () => $('.editeur') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || (document.activeElement?.closest('main') && page === 'coffre');
+function gardeAttente() { const n = nacl.randomBytes(24); localStorage.setItem(P, JSON.stringify({ n: b(n), z: b(nacl.secretbox(E.encode(JSON.stringify(attente)), n, cle)) })); }
+function relitAttente() { const x = lire(P), t = x && nacl.secretbox.open(d(x.z), d(x.n), cle); attente = t ? JSON.parse(D.decode(t)) : []; }
+async function ordre(o, local) {
+  o = { ...o, n: b(nacl.randomBytes(12)), t0: Date.now() }; const n = nacl.randomBytes(24), z = nacl.secretbox(E.encode(JSON.stringify(o)), n, cle), t = new Uint8Array(24 + z.length); t.set(n); t.set(z, 24);
+  try { await fetch(S.form.url, { method: 'POST', mode: 'no-cors', credentials: 'omit', body: new URLSearchParams({ [S.form.champ]: b(t) }) }); }
+  catch { dis("Pas envoyé : vérifie ta connexion et recommence."); return false; }
+  attente.push({ ...o, ...(local || {}), bloc: undefined }); gardeAttente(); dessine(); return true;
+}
+const enAttente = (a, id) => attente.findLast(o => o.a === a && o.id === id);
+// Ce qui est affiché = dernières données + actions envoyées mais pas encore confirmées
+const vue = {
+  mails: () => S.mails.map(m => { const f = enAttente('mail_fait', m.id), a = enAttente('mail_aline', m.id); return { ...m, fait: f ? f.v : m.fait, aline: a ? 'demande' : m.aline, attend: !!(f || a) }; }),
+  devoirs: () => S.devoirs.map(x => { const f = enAttente('devoir_fait', x.id); return { ...x, fait: f ? f.v : x.fait, attend: !!f }; }),
+  taches: () => [...S.taches.map(t => { const f = enAttente('tache_statut', t.id); return { ...t, statut: f ? f.v : t.statut, attend: !!f }; }), ...attente.filter(o => o.a === 'tache_ajout').map(o => ({ id: o.n, nom: o.nom, date: o.date, statut: 'afaire', liste: 'Orientation 2027', attend: true, neuf: true }))],
+  sites: () => [...S.sites.filter(s => !enAttente('lien_retire', s.id)).map(s => { const f = enAttente('site_etat', s.id); return { ...s, actif: f ? f.v : s.actif, attend: !!f }; }), ...attente.filter(o => o.a === 'lien_ajout').map(o => ({ id: o.n, url: o.url, attend: true }))],
+  notes: () => { const m = new Map(S.notes.map(n => [n.id, n])); for (const o of attente) if (o.a === 'note') o.suppr ? m.delete(o.id) : m.set(o.id, o); return [...m.values()].sort((x, y) => y.t - x.t); }
+};
+const COULEURS = { 'boerio.timothee@gmail.com': '#5aa9e6', 'te.roibo@gmail.com': '#e58fb1', 'boerio.timothee@wolfflow.dev': '#7ed6a5', Devoirs: '#f2935c' }, PROJETS = ['#f2c14e', '#4fc4c4', '#c5d86d', '#e07a7a', '#b9a48c'];
+function couleur(s) { if (COULEURS[s]) return COULEURS[s]; const p = [...new Set(S.taches.map(t => t.liste))].sort(), i = p.indexOf(s); return i < 0 ? '#8b95a1' : PROJETS[i % PROJETS.length]; }
+function evenements() {
+  return [...S.agenda.map(a => ({ ...a })), ...vue.taches().filter(t => t.date && t.statut !== 'fini').map(t => ({ nom: t.nom, date: t.date, heure: '', source: t.liste, lien: t.lien })), ...vue.devoirs().map(x => ({ nom: `${matiere(x.matiere)} : ${x.texte.split('\n')[0] || 'à faire'}`, date: x.date, heure: '', source: 'Devoirs' }))]
+    .sort((x, y) => (x.date + x.heure).localeCompare(y.date + y.heure));
+}
+const matiere = m => ({ 'MATH EXP': 'Maths expertes', MATHEMATIQUES: 'Maths' })[m] || m.charAt(0) + m.slice(1).toLowerCase();
+
+// ---------- écrans ----------
+const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', sites: 'Sites', coffre: 'Coffre' };
+function va(p) { page = p; dessine(); scrollTo(0, 0); }
+function dessine() {
+  if (!S || !secrete) return;
+  const nb = { mails: vue.mails().filter(m => !m.fait).length, devoirs: vue.devoirs().filter(x => !x.fait).length };
+  const age = Math.round((Date.now() / 1000 - S.maj) / 60), pannes = S.pannes.map(p => ({ devoirs: 'École Directe', mails: 'les mails', taches: 'ClickUp', agenda: "l'agenda", sites: 'les sites', boutons: 'les boutons', coffre: 'le coffre' })[p] || p);
+  const nav = h('nav', { 'aria-label': 'Menu' }, Object.entries(PAGES).map(([k, n]) => h('button', { 'aria-current': page === k ? 'page' : null, onclick: () => va(k) }, icone(k), n, nb[k] ? h('b', {}, String(nb[k])) : null)), h('button', { class: 'verrou', onclick: verrouille }, icone('verrou'), 'Verrouiller'));
+  const etat = panneReseau ? 'Hors ligne' : age < 2 ? "À jour à l'instant" : age < 60 ? `Mis à jour il y a ${age} min` : `Mis à jour ${quand(S.maj)}`;
+  const tete = h('header', { class: 'tete' }, h('div', {}, h('h1', {}, page === 'accueil' ? new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, c => c.toUpperCase()) : PAGES[page]), h('p', { class: 'doux petit' }, etat + (attente.length ? `, ${attente.length} action${attente.length > 1 ? 's' : ''} en cours d'envoi` : ''))),
+    h('div', { class: 'ligne' }, h('button', { class: 'nu', 'aria-label': 'Actualiser', onclick: async () => { await charge(); dis(panneReseau ? 'Pas de connexion.' : 'Actualisé.'); } }, icone('maj')), h('button', { class: 'nu verrou', 'aria-label': 'Verrouiller', onclick: verrouille }, icone('verrou'))));
+  app.replaceChildren(h('div', { class: 'cadre' }, nav, h('main', {}, tete, pannes.length ? h('p', { class: 'avis' }, `Je n'arrive pas à lire ${pannes.join(', ')} pour le moment. Ce qui s'affiche date de la dernière lecture réussie.`) : null, ECRANS[page]()))); eventail();
+}
+const rien = t => h('p', { class: 'doux' }, t);
+const bloc = (t, p, l, vide) => h('section', { class: 'bloc' }, h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, t), h('button', { class: 'nu petit', onclick: () => va(p), 'aria-label': `Tout voir : ${t}` }, 'Tout voir')), l.length ? h('ul', { class: 'liste' }, l) : rien(vide));
+const point = s => h('span', { class: 'point', c: couleur(s), title: s });
+const caseFait = (x, f) => h('button', { onclick: f, class: x.fait ? '' : null }, x.fait ? 'À refaire' : "C'est fait");
+const ECRANS = {
+  accueil() {
+    const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
+    return h('div', { class: 'grille' },
+      bloc('Mails à traiter', 'mails', m.slice(0, 4).map(m => h('li', {}, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}`))), 'Rien à traiter.'),
+      bloc('Devoirs', 'devoirs', dv.slice(0, 4).map(x => h('li', {}, h('p', { class: 'titre' }, `${matiere(x.matiere)}, ${dit(x.date)}`), h('p', { class: 'doux petit' }, x.texte.split('\n')[0]))), 'Aucun devoir à venir.'),
+      bloc('Tâches', 'taches', t.slice(0, 4).map(t => h('li', {}, h('p', { class: 'titre' }, t.nom), h('p', { class: t.date && t.date < auj ? 'rouge petit' : 'doux petit' }, t.date ? dit(t.date) : 'sans date'))), 'Aucune tâche ouverte.'),
+      bloc('Agenda', 'agenda', ev.slice(0, 4).map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, dit(e.date) + (e.heure ? ` à ${e.heure}` : ''))))), 'Rien de prévu.'));
+  },
+  mails() {
+    const F = { faire: ['À traiter', m => !m.fait], ecole: ['École Directe', m => m.ed && !m.fait], faits: ['Faits', m => m.fait] }, l = vue.mails().filter(F[filtreMail][1]);
+    return h('div', {}, h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n]]) => h('button', { 'aria-pressed': String(filtreMail === k), onclick: () => { filtreMail = k; dessine(); } }, n))),
+      l.length ? h('ul', { class: 'liste' }, l.map(m => { const o = ouverts.has(m.id), etat = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" }[m.aline];
+        return h('li', { class: m.attend ? 'attend' : null }, h('div', { class: 'ligne' }, point(m.a), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}, ${m.a}`))),
+          m.resume ? h('p', { class: 'corps' }, texteLie(m.resume)) : null, m.texte ? h('p', { class: 'corps' + (m.resume ? ' doux' : '') }, texteLie(o || m.texte.length < 180 ? m.texte : m.texte.slice(0, 160).trim() + '…')) : null, etat ? h('p', { class: 'petit doux corps' }, etat) : null,
+          h('div', { class: 'actions' }, h('button', { class: m.fait ? null : 'fort', onclick: () => ordre({ a: 'mail_fait', id: m.id, copies: m.copies || [], v: !m.fait, discord: m.discord }, { dit: m.objet }) }, m.fait ? 'Remettre à traiter' : "C'est fait"),
+            !m.fait && !['demande', 'pris'].includes(m.aline) ? h('button', { onclick: () => demande(m) }, 'Aline, fais-le') : null, m.texte && m.texte.length >= 180 ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(m.id) : ouverts.add(m.id); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null, h('a', { href: lienSur(m.lien), target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir dans Gmail'))); })) : rien(filtreMail === 'faits' ? 'Aucun mail terminé.' : 'Rien à traiter ici.'));
+  },
+  devoirs() {
+    const l = vue.devoirs(), j = [...new Set(l.map(x => x.date))];
+    return h('div', {}, j.length ? j.map(x => h('section', { class: 'forme' }, h('h2', {}, 'Pour ' + dit(x)), h('ul', { class: 'liste' }, l.filter(v => v.date === x).map(v => h('li', { class: v.attend ? 'attend' : null }, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, matiere(v.matiere) + (v.controle || /\bDS\b/.test(v.texte) ? ' (contrôle)' : '')), h('p', { class: 'doux petit' }, v.prof)), caseFait(v, () => ordre({ a: 'devoir_fait', id: v.id, v: !v.fait }, { dit: 'devoir' }))), h('p', { class: 'corps' + (v.fait ? ' doux' : '') }, texteLie(v.texte))))))) : rien('Aucun devoir à venir.'),
+      h('p', { class: 'doux petit' }, S.devoirs_lus ? `École Directe lu ${quand(S.devoirs_lus)}. « C'est fait » reste ici, ton prof ne le voit pas.` : ''));
+  },
+  agenda() {
+    const tous = evenements(), src = [...new Set(tous.map(e => e.source))], ev = tous.filter(e => !caches.has(e.source)), deb = new Date(moisVu.getFullYear(), moisVu.getMonth(), 1), d0 = new Date(deb); d0.setDate(1 - (deb.getDay() + 6) % 7);
+    const nb = Math.ceil(((deb.getDay() + 6) % 7 + new Date(deb.getFullYear(), deb.getMonth() + 1, 0).getDate()) / 7) * 7, bouge = n => { moisVu = new Date(moisVu.getFullYear(), moisVu.getMonth() + n, 1); dessine(); };
+    const jours = Array.from({ length: nb }, (_, i) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)), choix = ev.filter(e => e.date === jourVu);
+    return h('div', {}, h('div', { class: 'onglets' }, src.map(s => h('button', { class: 'cal', c: couleur(s), 'aria-pressed': String(!caches.has(s)), onclick: () => { caches.has(s) ? caches.delete(s) : caches.add(s); dessine(); } }, point(s), s.replace('Jours fériés et autres fêtes en France', 'Jours fériés')))),
+      h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, moisVu.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })), h('button', { 'aria-label': 'Mois précédent', onclick: () => bouge(-1) }, '‹'), h('button', { onclick: () => { moisVu = new Date(); jourVu = iso(moisVu); dessine(); } }, "Aujourd'hui"), h('button', { 'aria-label': 'Mois suivant', onclick: () => bouge(1) }, '›')), h('br'),
+      h('div', { class: 'mois' }, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map(x => h('span', {}, x)), jours.map(x => { const i = iso(x), l = ev.filter(e => e.date === i); return h('button', { class: 'jour' + (x.getMonth() !== moisVu.getMonth() ? ' hors' : '') + (i === iso(new Date()) ? ' auj' : ''), 'aria-pressed': String(i === jourVu), 'aria-label': `${dit(i)}, ${l.length} élément${l.length > 1 ? 's' : ''}`, onclick: () => { jourVu = i; dessine(); } }, h('i', {}, String(x.getDate())), l.slice(0, 3).map(e => h('em', { c: couleur(e.source) }, e.nom))); })), h('br'),
+      h('section', { class: 'bloc' }, h('h2', {}, dit(jourVu).replace(/^./, c => c.toUpperCase())), choix.length ? h('ul', { class: 'liste' }, choix.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, (e.heure ? e.heure + ', ' : '') + e.source)), lienSur(e.lien) ? h('a', { class: 'actionlien', href: e.lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir') : null))) : rien('Rien ce jour-là.')));
+  },
+  taches() {
+    const F = { ouvertes: ['Ouvertes', t => t.statut !== 'fini'], finies: ['Finies', t => t.statut === 'fini'] }, l = vue.taches().filter(F[filtreTache][1]).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), nom = h('input', { maxlength: '200', required: true }), date = h('input', { type: 'date' });
+    return h('div', {}, h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); if (nom.value.trim()) { nom.blur(); ordre({ a: 'tache_ajout', nom: nom.value.trim(), date: date.value || null }, { dit: nom.value }); } } }, h('div', { class: 'rang' }, h('label', {}, 'Nouvelle tâche', nom), h('label', {}, 'Pour le', date), h('button', { class: 'fort', type: 'submit' }, 'Ajouter'))),
+      h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n]]) => h('button', { 'aria-pressed': String(filtreTache === k), onclick: () => { filtreTache = k; dessine(); } }, n))),
+      l.length ? h('ul', { class: 'liste' }, l.map(t => h('li', { class: 'ligne tache' + (t.attend ? ' attend' : '') }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, lienSur(t.lien) ? h('a', { href: t.lien, target: '_blank', rel: 'noopener noreferrer' }, t.nom) : t.nom), h('p', { class: t.date && t.date < iso(new Date()) && t.statut !== 'fini' ? 'rouge petit' : 'doux petit' }, `${t.date ? dit(t.date) : 'sans date'}, ${t.liste}`)),
+        t.neuf ? null : h('div', { class: 'seg', role: 'group', 'aria-label': `Statut de ${t.nom}` }, [['afaire', 'À faire'], ['encours', 'En cours'], ['fini', 'Fini']].map(([k, n]) => h('button', { 'aria-pressed': String(t.statut === k), onclick: () => t.statut !== k && ordre({ a: 'tache_statut', id: t.id, v: k }, { dit: t.nom }) }, n)))))) : rien('Rien ici.'));
+  },
+  sites() {
+    const url = h('input', { type: 'url', placeholder: 'https://', required: true });
+    return h('div', {}, h('ul', { class: 'liste' }, vue.sites().map(s => h('li', { class: 'ligne' + (s.attend ? ' attend' : '') }, h('div', { class: 'pousse' }, h('a', { class: 'titre', href: lienSur(s.url), target: '_blank', rel: 'noopener noreferrer' }, s.url.replace(/^https?:\/\/|\/$/g, '')), h('p', { class: 'doux petit' }, s.attend ? 'Changement en cours' : s.bouton && !s.actif ? 'En pause' : s.code === 200 ? 'En ligne' : 'Ne répond pas')),
+      s.bouton ? h('button', { class: 'inter', role: 'switch', 'aria-checked': String(s.actif), 'aria-label': `Activer ${s.url}`, onclick: () => { if (!s.actif || confirm(`Mettre ${s.url} en pause ? Les visiteurs verront « Ce site est en pause ».`)) ordre({ a: 'site_etat', id: s.id, v: !s.actif }, { dit: s.url }); } }) : s.retirable ? h('button', { class: 'nu', onclick: () => ordre({ a: 'lien_retire', id: s.id }, { dit: s.url }) }, 'Retirer') : null))), h('br'),
+      h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); url.blur(); ordre({ a: 'lien_ajout', url: url.value }, { dit: url.value }); } }, h('div', { class: 'rang deux' }, h('label', {}, 'Ajouter une adresse à surveiller', url), h('button', { class: 'fort', type: 'submit' }, 'Ajouter')), h('p', { class: 'doux petit' }, "Seuls tes sites publiés sur ton GitHub ont un interrupteur. Les autres adresses sont seulement surveillées.")));
+  },
+  coffre() {
+    if (!coffreCle) { const x = champMdp('Phrase secrète', 'off'), m = h('p', { class: 'rouge', role: 'alert' }), go = h('button', { class: 'fort', type: 'submit' }, 'Ouvrir le coffre');
+      return h('form', { class: 'forme', onsubmit: async e => { e.preventDefault(); go.disabled = true; go.textContent = 'Ouverture…'; await pause(50); const p = nacl.box.keyPair.fromSecretKey(await derive(x.value, E.encode('coffre-aline-timothee-v1')));
+        if (S.coffre.length && !ouvreBloc(S.coffre[0].bloc, p.secretKey)) { go.disabled = false; go.textContent = 'Ouvrir le coffre'; m.textContent = "Ce n'est pas la bonne phrase."; return; } coffreCle = p.secretKey; clearTimeout(coffreFin); coffreFin = setTimeout(() => { coffreCle = null; if (page === 'coffre') dessine(); }, 3e5); x.blur(); dessine(); } },
+        h('p', {}, 'Entre la phrase secrète de ton coffre, celle que tu as choisie avec Aline.'), h('label', {}, 'Phrase secrète', x), m, go); }
+    const s = h('input', { required: true, maxlength: '80' }), i = h('input', { maxlength: '200', autocomplete: 'off' }), p = champMdp('Mot de passe', 'new-password'), gen = h('button', { type: 'button', onclick: () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_!*'; let o = ''; while (o.length < 20) { const v = nacl.randomBytes(1)[0]; if (v < A.length * 4) o += A[v % A.length]; } p.value = o; p.type = 'text'; } }, 'En créer un');
+    return h('div', {}, h('ul', { class: 'liste' }, S.coffre.map(c => { const z = h('div', {}); return h('li', {}, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, c.service.replace(/^./, x => x.toUpperCase())), h('p', { class: 'doux petit' }, c.id || 'sans identifiant')), h('button', { onclick: () => { const v = ouvreBloc(c.bloc, coffreCle); if (v) copie(v.mdp); } }, 'Copier'), h('button', { class: 'nu', onclick: () => { if (z.firstChild) return z.replaceChildren(); const v = ouvreBloc(c.bloc, coffreCle); z.replaceChildren(h('p', { class: 'corps' }, h('code', {}, v ? v.mdp : 'illisible'))); setTimeout(() => z.replaceChildren(), 20000); } }, 'Voir')), z); }), attente.filter(o => o.a === 'coffre_ajout').map(o => h('li', { class: 'attend' }, h('p', { class: 'titre' }, o.dit), h('p', { class: 'doux petit' }, "En cours d'ajout")))), h('br'),
+      h('form', { class: 'forme', onsubmit: async e => { e.preventDefault(); const c = nacl.box.keyPair(), n = nacl.randomBytes(24), z = nacl.box(E.encode(JSON.stringify({ service: s.value, id: i.value, mdp: p.value })), n, d(ALINE), c.secretKey); document.activeElement.blur(); if (await ordre({ a: 'coffre_ajout', bloc: 'COFFRE1.' + b(new Uint8Array([...c.publicKey, ...n, ...z])) }, { dit: s.value })) dis('Envoyé au coffre.'); } }, h('h2', {}, 'Ajouter ou remplacer'), h('label', {}, 'Service', s), h('label', {}, 'Identifiant', i), h('div', { class: 'rang deux' }, h('label', {}, 'Mot de passe', p), gen), h('button', { class: 'fort', type: 'submit' }, 'Ranger dans le coffre')),
+      h('p', { class: 'doux petit' }, 'Le coffre se referme tout seul après 5 minutes.'));
+  }
+};
+function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
+function demande(m) { const t = prompt(`Que doit faire Aline pour « ${m.objet} » ? Laisse « fais le » si c'est évident.`, 'fais le'); if (t !== null) ordre({ a: 'mail_aline', id: m.id, texte: t || 'fais le' }, { dit: m.objet }); }
+
+// ---------- post-it ----------
+let debut = 0;
+function eventail(ouvrir) {
+  const deja = ouvrir ?? !!$('.postit.ouvert'); document.querySelectorAll('.voile,.postit').forEach(e => e.remove());
+  const n = vue.notes(), PAR = 5; if (debut >= n.length) debut = 0;
+  const l = n.slice(debut, debut + PAR), cartes = [h('button', { class: 'carte neuve', onclick: () => edite() }, 'Nouvelle note'), ...l.map(x => h('button', { class: 'carte c' + x.c, onclick: () => edite(x) }, x.texte.slice(0, 140) || '(vide)'))];
+  if (n.length > PAR) cartes.push(h('button', { class: 'carte neuve', onclick: () => { debut += PAR; eventail(true); } }, debut + PAR < n.length ? `Voir la suite (${n.length - debut - PAR})` : 'Revenir au début'));
+  const v = h('div', { class: 'voile', onclick: () => ferme() }), z = h('div', { class: 'postit' }, cartes, h('button', { class: 'bouton-notes', 'aria-label': 'Mes notes', 'aria-expanded': 'false', onclick: () => z.classList.contains('ouvert') ? ferme() : ouvre() }, icone('notes')));
+  const ouvre = () => { const R = Math.min(innerWidth - 175, 330), t = cartes.length; z.classList.add('ouvert'); v.classList.add('vu'); z.lastChild.setAttribute('aria-expanded', 'true'); cartes.forEach((c, i) => { const a = t === 1 ? 45 : 4 + 86 * i / (t - 1), r = a * Math.PI / 180; c.tabIndex = 0; c.style.zIndex = i; c.style.transform = `translate(${-R * Math.cos(r)}px,${-R * Math.sin(r) - (1 - Math.sin(r)) * 10}px) rotate(${(a - 90) / 4}deg)`; c.style.transitionDelay = i * 25 + 'ms'; }); };
+  const ferme = () => { z.classList.remove('ouvert'); v.classList.remove('vu'); z.lastChild.setAttribute('aria-expanded', 'false'); cartes.forEach(c => { c.tabIndex = -1; c.style.transform = ''; }); };
+  cartes.forEach(c => c.tabIndex = -1); document.body.append(v, z); if (deja) requestAnimationFrame(ouvre);
+}
+function edite(x) {
+  let c = x ? x.c : 0; const id = x ? x.id : b(nacl.randomBytes(9)), t = h('textarea', { maxlength: '4000', 'aria-label': 'Texte de la note', placeholder: 'Écris ta note' }); t.value = x ? x.texte : '';
+  const fin = () => { f.remove(); eventail(true); }, sauve = () => { const v = t.value.trim(); f.remove(); if (v && (!x || v !== x.texte || c !== x.c)) ordre({ a: 'note', id, texte: v, c, t: Date.now() }, { dit: 'note' }).then(ok => { if (!ok) edite({ id, texte: v, c }); }); eventail(true); };
+  const teintes = h('div', { class: 'couleurs' }, ['#f7d774', '#f5a9a0', '#a5dcb6', '#a6cff0', '#d9d3c5'].map((k, i) => h('button', { c: k, 'aria-label': ['Jaune', 'Rose', 'Vert', 'Bleu', 'Gris'][i], 'aria-pressed': String(i === c), onclick: e => { c = i; f.className = 'editeur c' + c; [...teintes.children].forEach((y, j) => y.setAttribute('aria-pressed', String(j === i))); } })));
+  const f = h('div', { class: 'editeur c' + c, role: 'dialog', 'aria-label': 'Note', onkeydown: e => e.key === 'Escape' && sauve() }, t, teintes, h('div', { class: 'ligne' }, h('button', { onclick: sauve }, 'Enregistrer'), h('button', { onclick: fin }, 'Annuler'), x ? h('button', { onclick: () => { if (confirm('Supprimer cette note ?')) { f.remove(); ordre({ a: 'note', id, suppr: true }, { dit: 'note' }); eventail(true); } } }, 'Supprimer') : null));
+  document.body.append(f); t.focus();
+}
+
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => actif = Date.now(), { passive: true });
+setInterval(() => { if (secrete && Date.now() - actif > 18e5) verrouille(); else if (secrete && S && !document.hidden) charge(); }, 12e4);
+document.addEventListener('visibilitychange', () => { if (document.hidden || !secrete) return; if (Date.now() - actif > 18e5) verrouille(); else if (S) charge(); });
+entree();
