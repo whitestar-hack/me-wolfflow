@@ -129,6 +129,7 @@ const rien = t => h('p', { class: 'doux' }, t);
 const bloc = (t, p, l, vide) => h('section', { class: 'bloc' }, h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, t), h('button', { class: 'nu petit', onclick: () => va(p), 'aria-label': `Tout voir : ${t}` }, 'Tout voir')), l.length ? h('ul', { class: 'liste' }, l) : rien(vide));
 const point = s => h('span', { class: 'point', c: couleur(s), title: s });
 const caseFait = (x, f) => h('button', { onclick: f, class: x.fait ? '' : null }, x.fait ? 'À refaire' : "C'est fait");
+const ligneDevoir = v => h('li', { class: v.attend ? 'attend' : null }, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, matiere(v.matiere) + (v.controle || /\bDS\b/.test(v.texte) ? ' (contrôle)' : '')), h('p', { class: 'doux petit' }, v.prof)), caseFait(v, () => ordre({ a: 'devoir_fait', id: v.id, v: !v.fait }, { dit: 'devoir' }))), h('p', { class: 'corps' + (v.fait ? ' doux' : '') }, texteLie(v.texte)));
 const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", prepare: "Aline a fait sa part : la suite est dans votre discussion", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" };
 const ECRANS = {
   accueil() {
@@ -150,7 +151,7 @@ const ECRANS = {
   },
   devoirs() {
     const l = vue.devoirs(), j = [...new Set(l.map(x => x.date))];
-    return h('div', {}, j.length ? j.map(x => h('section', { class: 'forme' }, h('h2', {}, 'Pour ' + dit(x)), h('ul', { class: 'liste' }, l.filter(v => v.date === x).map(v => h('li', { class: v.attend ? 'attend' : null }, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, matiere(v.matiere) + (v.controle || /\bDS\b/.test(v.texte) ? ' (contrôle)' : '')), h('p', { class: 'doux petit' }, v.prof)), caseFait(v, () => ordre({ a: 'devoir_fait', id: v.id, v: !v.fait }, { dit: 'devoir' }))), h('p', { class: 'corps' + (v.fait ? ' doux' : '') }, texteLie(v.texte))))))) : rien('Aucun devoir à venir.'),
+    return h('div', {}, j.length ? j.map(x => h('section', { class: 'forme' }, h('h2', {}, 'Pour ' + dit(x)), h('ul', { class: 'liste' }, l.filter(v => v.date === x).map(ligneDevoir)))) : rien('Aucun devoir à venir.'),
       h('p', { class: 'doux petit' }, S.devoirs_lus ? `École Directe lu ${quand(S.devoirs_lus)}. « C'est fait » reste ici, ton prof ne le voit pas.` : ''));
   },
   agenda() {
@@ -194,7 +195,7 @@ const ECRANS = {
 const minutes = x => +x.slice(0, 2) * 60 + +x.slice(3, 5);
 function ecranJour() {
   const bouge = n => { const x = jourDe(jourVu); x.setDate(x.getDate() + n); jourVu = iso(x); dessine(); }, auj = iso(new Date()), dc = S.cours || [], c = dc.filter(x => x.date === jourVu), ev = evenements().filter(e => e.date === jourVu);
-  const conge = c.some(x => x.conge), reels = c.filter(x => !x.conge), entier = ev.filter(e => !e.heure), suivant = dc.find(x => !x.conge && x.date > jourVu);
+  const conge = c.some(x => x.conge), reels = c.filter(x => !x.conge), entier = ev.filter(e => !e.heure && e.source !== 'Devoirs'), dv = vue.devoirs(), dj = dv.filter(x => x.date === jourVu), dvs = dv.find(x => !x.fait && x.date > jourVu), suivant = dc.find(x => !x.conge && x.date > jourVu);
   const l = [...reels.map(x => ({ d: minutes(x.debut), f: minutes(x.fin), t: matiere(x.matiere), h: `${x.debut} - ${x.fin}`, s: [x.salle === 'ext' ? 'extérieur' : x.salle === 'SPORT' ? '' : x.salle && 'salle ' + x.salle, x.prof].filter(Boolean).join(', '), c: MATIERES[x.matiere]?.[1] || '#8b95a1', etat: x.annule ? 'Annulé' : x.modifie ? 'Modifié' : '', annule: x.annule })),
     ...ev.filter(e => e.heure).map(e => { const a = minutes(e.heure), z = e.fin ? minutes(e.fin) : a + 30; return { d: a, f: Math.max(z, a + 30), t: e.nom, h: e.fin && e.fin !== e.heure ? `${e.heure} - ${e.fin}` : e.heure, s: e.source, c: couleur(e.source), perso: true }; })].sort((x, y) => x.d - y.d || y.f - x.f);
   // Ce qui se chevauche se partage la largeur
@@ -209,7 +210,9 @@ function ecranJour() {
   return h('div', {}, h('div', { class: 'ligne jours' }, h('button', { 'aria-label': 'Jour précédent', onclick: () => bouge(-1) }, '‹'), h('h2', { class: 'pousse' }, jourDe(jourVu).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, x => x.toUpperCase())), jourVu !== auj ? h('button', { onclick: () => { jourVu = auj; dessine(); } }, "Aujourd'hui") : null, h('button', { 'aria-label': 'Jour suivant', onclick: () => bouge(1) }, '›')),
     entier.length ? h('ul', { class: 'liste entier' }, entier.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, e.source))))) : null,
     !reels.length ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, conge ? 'Vacances, pas de cours' : connu || we ? 'Pas de cours' : "L'emploi du temps de ce jour n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, `Prochains cours : ${dit(suivant.date)}`) : null) : null,
-    l.length ? t : null, S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
+    l.length ? t : null,
+    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs pour ce jour'), dj.length ? h('ul', { class: 'liste' }, dj.map(ligneDevoir)) : [rien('Aucun devoir à rendre.'), dvs ? h('button', { onclick: () => { jourVu = dvs.date; dessine(); } }, `Prochains devoirs : ${dit(dvs.date)}`) : null]),
+    S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
 }
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
 function demande(x) { const tache = !!x.nom, nom = x.nom || x.objet, t = prompt(`Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, 'fais le'); if (t !== null) ordre({ a: tache ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || 'fais le' }, { dit: nom }); }
