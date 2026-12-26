@@ -22,12 +22,12 @@ nav{position:sticky;top:0;height:100dvh;padding:24px 12px;border-right:1px solid
 nav button{display:flex;align-items:center;gap:12px;background:none;border:0;color:var(--doux);text-align:left;width:100%}
 nav button:hover{background:var(--plan)}nav button[aria-current]{background:var(--plan2);color:var(--texte)}nav button[aria-current] svg{color:var(--or)}
 nav b{margin-left:auto;font-size:13px;font-weight:600;color:var(--texte);background:var(--trait);border-radius:9px;padding:0 7px}
-main{padding:32px 32px 120px;max-width:1040px;width:100%}
+main{padding:32px 112px 120px 32px;max-width:1120px;width:100%}
 .tete{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
 .avis{border:1px solid #5a4a1f;background:#231e10;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:15px}
 .liste{list-style:none;padding:0}.liste>li{padding:16px 0;border-top:1px solid var(--trait)}.liste>li:first-child{border-top:0}
 .ligne{display:flex;gap:12px;align-items:center}.ligne>.pousse{flex:1;min-width:0}
-.titre{font-weight:600;overflow-wrap:anywhere}.corps{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.titre{font-weight:600;overflow-wrap:anywhere}a.titre,.titre a{color:var(--texte);text-decoration-color:#56616a}a.titre:hover,.titre a:hover{color:var(--or)}.corps{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.attend{opacity:.6}
 .actions a,.actionlien{display:inline-flex;align-items:center;min-height:44px;padding:0 6px}
 .point{width:10px;height:10px;border-radius:50%;background:var(--c,#8b95a1);flex:none}
