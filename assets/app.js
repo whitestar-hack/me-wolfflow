@@ -99,7 +99,7 @@ const enAttente = (a, id) => attente.findLast(o => o.a === a && o.id === id);
 const vue = {
   mails: () => S.mails.map(m => { const f = enAttente('mail_fait', m.id), a = enAttente('mail_aline', m.id); return { ...m, fait: f ? f.v : m.fait, aline: a ? 'demande' : m.aline, attend: !!(f || a) }; }),
   devoirs: () => S.devoirs.map(x => { const f = enAttente('devoir_fait', x.id); return { ...x, fait: f ? f.v : x.fait, attend: !!f }; }),
-  taches: () => [...S.taches.map(t => { const f = enAttente('tache_statut', t.id); return { ...t, statut: f ? f.v : t.statut, attend: !!f }; }), ...attente.filter(o => o.a === 'tache_ajout').map(o => ({ id: o.n, nom: o.nom, date: o.date, statut: 'afaire', liste: 'Orientation 2027', attend: true, neuf: true }))],
+  taches: () => [...S.taches.map(t => { const f = enAttente('tache_statut', t.id), a = enAttente('tache_aline', t.id); return { ...t, statut: f ? f.v : t.statut, aline: a ? 'demande' : t.aline, attend: !!f }; }), ...attente.filter(o => o.a === 'tache_ajout').map(o => ({ id: o.n, nom: o.nom, date: o.date, statut: 'afaire', liste: 'Orientation 2027', attend: true, neuf: true }))],
   sites: () => [...S.sites.filter(s => !enAttente('lien_retire', s.id)).map(s => { const f = enAttente('site_etat', s.id); return { ...s, actif: f ? f.v : s.actif, attend: !!f }; }), ...attente.filter(o => o.a === 'lien_ajout').map(o => ({ id: o.n, url: o.url, attend: true }))],
   notes: () => { const m = new Map(S.notes.map(n => [n.id, n])); for (const o of attente) if (o.a === 'note') o.suppr ? m.delete(o.id) : m.set(o.id, o); return [...m.values()].sort((x, y) => y.t - x.t); }
 };
@@ -129,6 +129,7 @@ const rien = t => h('p', { class: 'doux' }, t);
 const bloc = (t, p, l, vide) => h('section', { class: 'bloc' }, h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, t), h('button', { class: 'nu petit', onclick: () => va(p), 'aria-label': `Tout voir : ${t}` }, 'Tout voir')), l.length ? h('ul', { class: 'liste' }, l) : rien(vide));
 const point = s => h('span', { class: 'point', c: couleur(s), title: s });
 const caseFait = (x, f) => h('button', { onclick: f, class: x.fait ? '' : null }, x.fait ? 'À refaire' : "C'est fait");
+const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", prepare: "Aline a fait sa part : la suite est dans votre discussion", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" };
 const ECRANS = {
   accueil() {
     const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
@@ -141,7 +142,7 @@ const ECRANS = {
   mails() {
     const F = { faire: ['À traiter', m => !m.fait], ecole: ['École Directe', m => m.ed && !m.fait], faits: ['Faits', m => m.fait] }, l = vue.mails().filter(F[filtreMail][1]);
     return h('div', {}, h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n]]) => h('button', { 'aria-pressed': String(filtreMail === k), onclick: () => { filtreMail = k; dessine(); } }, n))),
-      l.length ? h('ul', { class: 'liste' }, l.map(m => { const o = ouverts.has(m.id), etat = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" }[m.aline];
+      l.length ? h('ul', { class: 'liste' }, l.map(m => { const o = ouverts.has(m.id), etat = ALINE_ETAT[m.aline];
         return h('li', { class: m.attend ? 'attend' : null }, h('div', { class: 'ligne' }, point(m.a), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}, ${m.a}`))),
           m.resume ? h('p', { class: 'corps' }, texteLie(m.resume)) : null, m.texte ? h('p', { class: 'corps' + (m.resume ? ' doux' : '') }, texteLie(o || m.texte.length < 180 ? m.texte : m.texte.slice(0, 160).trim() + '…')) : null, etat ? h('p', { class: 'petit doux corps' }, etat) : null,
           h('div', { class: 'actions' }, h('button', { class: m.fait ? null : 'fort', onclick: () => ordre({ a: 'mail_fait', id: m.id, copies: m.copies || [], v: !m.fait, discord: m.discord }, { dit: m.objet }) }, m.fait ? 'Remettre à traiter' : "C'est fait"),
@@ -169,7 +170,8 @@ const ECRANS = {
     const F = { ouvertes: ['Ouvertes', t => t.statut !== 'fini'], finies: ['Finies', t => t.statut === 'fini'] }, l = vue.taches().filter(F[filtreTache][1]).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), nom = h('input', { maxlength: '200', required: true }), date = h('input', { type: 'date' });
     return h('div', {}, h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); if (nom.value.trim()) { nom.blur(); ordre({ a: 'tache_ajout', nom: nom.value.trim(), date: date.value || null }, { dit: nom.value }); } } }, h('div', { class: 'rang' }, h('label', {}, 'Nouvelle tâche', nom), h('label', {}, 'Pour le', date), h('button', { class: 'fort', type: 'submit' }, 'Ajouter'))),
       h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n]]) => h('button', { 'aria-pressed': String(filtreTache === k), onclick: () => { filtreTache = k; dessine(); } }, n))),
-      l.length ? h('ul', { class: 'liste' }, l.map(t => h('li', { class: 'ligne tache' + (t.attend ? ' attend' : '') }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, lienSur(t.lien) ? h('a', { href: t.lien, target: '_blank', rel: 'noopener noreferrer' }, t.nom) : t.nom), h('p', { class: t.date && t.date < iso(new Date()) && t.statut !== 'fini' ? 'rouge petit' : 'doux petit' }, `${t.date ? dit(t.date) : 'sans date'}, ${t.liste}`)),
+      l.length ? h('ul', { class: 'liste' }, l.map(t => h('li', { class: 'ligne tache' + (t.attend ? ' attend' : '') }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, lienSur(t.lien) ? h('a', { href: t.lien, target: '_blank', rel: 'noopener noreferrer' }, t.nom) : t.nom), h('p', { class: t.date && t.date < iso(new Date()) && t.statut !== 'fini' ? 'rouge petit' : 'doux petit' }, `${t.date ? dit(t.date) : 'sans date'}, ${t.liste}`), ALINE_ETAT[t.aline] ? h('p', { class: 'petit etat' }, ALINE_ETAT[t.aline]) : null),
+        !t.neuf && t.statut !== 'fini' && !['demande', 'pris'].includes(t.aline) ? h('button', { onclick: () => demande(t) }, 'Aline, fais-le') : null,
         t.neuf ? null : h('div', { class: 'seg', role: 'group', 'aria-label': `Statut de ${t.nom}` }, [['afaire', 'À faire'], ['encours', 'En cours'], ['fini', 'Fini']].map(([k, n]) => h('button', { 'aria-pressed': String(t.statut === k), onclick: () => t.statut !== k && ordre({ a: 'tache_statut', id: t.id, v: k }, { dit: t.nom }) }, n)))))) : rien('Rien ici.'));
   },
   sites() {
@@ -210,7 +212,7 @@ function ecranJour() {
     l.length ? t : null, S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
 }
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
-function demande(m) { const t = prompt(`Que doit faire Aline pour « ${m.objet} » ? Laisse « fais le » si c'est évident.`, 'fais le'); if (t !== null) ordre({ a: 'mail_aline', id: m.id, texte: t || 'fais le' }, { dit: m.objet }); }
+function demande(x) { const tache = !!x.nom, nom = x.nom || x.objet, t = prompt(`Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, 'fais le'); if (t !== null) ordre({ a: tache ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || 'fais le' }, { dit: nom }); }
 
 // ---------- post-it ----------
 let debut = 0;
