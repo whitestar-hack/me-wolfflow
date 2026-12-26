@@ -25,7 +25,7 @@ const lienSur = u => /^https?:\/\//i.test(u || '') ? u : null;
 const texteLie = t => (t || '').split(/(https?:\/\/[^\s<>"]+)/).map((x, i) => i % 2 ? h('a', { href: x, target: '_blank', rel: 'noopener noreferrer' }, x) : x);
 
 let secrete = null, cle = null, S = null, page = 'accueil', attente = [], coffreCle = null, coffreFin, actif = Date.now(), panneReseau = false;
-let filtreMail = 'faire', filtreTache = 'ouvertes', moisVu = new Date(), jourVu = iso(new Date()), caches = new Set(), ouverts = new Set();
+let filtreMail = 'faire', filtreTache = 'ouvertes', moisVu = new Date(), jourVu = iso(new Date()), vueAgenda = 'jour', caches = new Set(), ouverts = new Set();
 function iso(x) { return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 const jourDe = s => { const [a, m, j] = s.split('-'); return new Date(a, m - 1, j); };
 const dit = s => { const n = Math.round((jourDe(s) - jourDe(iso(new Date()))) / 864e5); return n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : n === -1 ? 'hier' : jourDe(s).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); };
@@ -109,7 +109,8 @@ function evenements() {
   return [...S.agenda.map(a => ({ ...a })), ...vue.taches().filter(t => t.date && t.statut !== 'fini').map(t => ({ nom: t.nom, date: t.date, heure: '', source: t.liste, lien: t.lien })), ...vue.devoirs().map(x => ({ nom: `${matiere(x.matiere)} : ${x.texte.split('\n')[0] || 'à faire'}`, date: x.date, heure: '', source: 'Devoirs' }))]
     .sort((x, y) => (x.date + x.heure).localeCompare(y.date + y.heure));
 }
-const matiere = m => ({ 'MATH EXP': 'Maths expertes', MATHEMATIQUES: 'Maths' })[m] || m.charAt(0) + m.slice(1).toLowerCase();
+const MATIERES = { 'MATH EXP': ['Maths expertes', '#b59cf0'], MATHEMATIQUES: ['Maths', '#5aa9e6'], 'NUMERIQUE SC.INFORM.': ['NSI', '#4fc4c4'], BASK: ['Basket', '#f2935c'], 'ENS. SC': ['Enseignement scientifique', '#7ed6a5'], 'ED.PHYSIQUE & SPORT.': ['EPS', '#c5d86d'], 'ACCOMPAGNEMT. PERSO.': ['Accompagnement perso', '#a3adb5'], 'HISTOIRE-GEOGRAPHIE': ['Histoire-géo', '#e07a7a'], 'ENS. MORAL & CIVIQUE': ['EMC', '#e07a7a'], 'ENS CULT RELIG': ['Culture religieuse', '#b9a48c'], PHILOSOPHIE: ['Philo', '#e58fb1'], ANGLAIS: ['Anglais', '#f2c14e'], ALLEMAND: ['Allemand', '#d9a066'] };
+const matiere = m => MATIERES[m]?.[0] || m.charAt(0) + m.slice(1).toLowerCase();
 
 // ---------- écrans ----------
 const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', sites: 'Sites', coffre: 'Coffre' };
@@ -152,13 +153,17 @@ const ECRANS = {
       h('p', { class: 'doux petit' }, S.devoirs_lus ? `École Directe lu ${quand(S.devoirs_lus)}. « C'est fait » reste ici, ton prof ne le voit pas.` : ''));
   },
   agenda() {
+    const choixVue = h('div', { class: 'seg vues', role: 'group', 'aria-label': 'Affichage' }, [['jour', 'Jour'], ['mois', 'Mois']].map(([k, n]) => h('button', { 'aria-pressed': String(vueAgenda === k), onclick: () => { vueAgenda = k; if (k === 'mois') moisVu = jourDe(jourVu); dessine(); } }, n)));
+    return h('div', {}, choixVue, vueAgenda === 'jour' ? ecranJour() : ECRANS.mois());
+  },
+  mois() {
     const tous = evenements(), src = [...new Set(tous.map(e => e.source))], ev = tous.filter(e => !caches.has(e.source)), deb = new Date(moisVu.getFullYear(), moisVu.getMonth(), 1), d0 = new Date(deb); d0.setDate(1 - (deb.getDay() + 6) % 7);
     const nb = Math.ceil(((deb.getDay() + 6) % 7 + new Date(deb.getFullYear(), deb.getMonth() + 1, 0).getDate()) / 7) * 7, bouge = n => { moisVu = new Date(moisVu.getFullYear(), moisVu.getMonth() + n, 1); dessine(); };
     const jours = Array.from({ length: nb }, (_, i) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)), choix = ev.filter(e => e.date === jourVu);
     return h('div', {}, h('div', { class: 'onglets' }, src.map(s => h('button', { class: 'cal', c: couleur(s), 'aria-pressed': String(!caches.has(s)), onclick: () => { caches.has(s) ? caches.delete(s) : caches.add(s); dessine(); } }, point(s), s.replace('Jours fériés et autres fêtes en France', 'Jours fériés')))),
       h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, moisVu.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })), h('button', { 'aria-label': 'Mois précédent', onclick: () => bouge(-1) }, '‹'), h('button', { onclick: () => { moisVu = new Date(); jourVu = iso(moisVu); dessine(); } }, "Aujourd'hui"), h('button', { 'aria-label': 'Mois suivant', onclick: () => bouge(1) }, '›')), h('br'),
       h('div', { class: 'mois' }, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map(x => h('span', {}, x)), jours.map(x => { const i = iso(x), l = ev.filter(e => e.date === i); return h('button', { class: 'jour' + (x.getMonth() !== moisVu.getMonth() ? ' hors' : '') + (i === iso(new Date()) ? ' auj' : ''), 'aria-pressed': String(i === jourVu), 'aria-label': `${dit(i)}, ${l.length} élément${l.length > 1 ? 's' : ''}`, onclick: () => { jourVu = i; dessine(); } }, h('i', {}, String(x.getDate())), l.slice(0, 3).map(e => h('em', { c: couleur(e.source) }, e.nom))); })), h('br'),
-      h('section', { class: 'bloc' }, h('h2', {}, dit(jourVu).replace(/^./, c => c.toUpperCase())), choix.length ? h('ul', { class: 'liste' }, choix.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, (e.heure ? e.heure + ', ' : '') + e.source)), lienSur(e.lien) ? h('a', { class: 'actionlien', href: e.lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir') : null))) : rien('Rien ce jour-là.')));
+      h('section', { class: 'bloc' }, h('h2', {}, dit(jourVu).replace(/^./, c => c.toUpperCase())), h('button', { class: 'nu petit', onclick: () => { vueAgenda = 'jour'; dessine(); scrollTo(0, 0); } }, 'Voir la journée et les cours'), choix.length ? h('ul', { class: 'liste' }, choix.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, (e.heure ? e.heure + ', ' : '') + e.source)), lienSur(e.lien) ? h('a', { class: 'actionlien', href: e.lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir') : null))) : rien('Rien ce jour-là.')));
   },
   taches() {
     const F = { ouvertes: ['Ouvertes', t => t.statut !== 'fini'], finies: ['Finies', t => t.statut === 'fini'] }, l = vue.taches().filter(F[filtreTache][1]).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), nom = h('input', { maxlength: '200', required: true }), date = h('input', { type: 'date' });
@@ -184,6 +189,26 @@ const ECRANS = {
       h('p', { class: 'doux petit' }, 'Le coffre se referme tout seul après 5 minutes.'));
   }
 };
+const minutes = x => +x.slice(0, 2) * 60 + +x.slice(3, 5);
+function ecranJour() {
+  const bouge = n => { const x = jourDe(jourVu); x.setDate(x.getDate() + n); jourVu = iso(x); dessine(); }, auj = iso(new Date()), dc = S.cours || [], c = dc.filter(x => x.date === jourVu), ev = evenements().filter(e => e.date === jourVu);
+  const conge = c.some(x => x.conge), reels = c.filter(x => !x.conge), entier = ev.filter(e => !e.heure), suivant = dc.find(x => !x.conge && x.date > jourVu);
+  const l = [...reels.map(x => ({ d: minutes(x.debut), f: minutes(x.fin), t: matiere(x.matiere), h: `${x.debut} - ${x.fin}`, s: [x.salle === 'ext' ? 'extérieur' : x.salle === 'SPORT' ? '' : x.salle && 'salle ' + x.salle, x.prof].filter(Boolean).join(', '), c: MATIERES[x.matiere]?.[1] || '#8b95a1', etat: x.annule ? 'Annulé' : x.modifie ? 'Modifié' : '', annule: x.annule })),
+    ...ev.filter(e => e.heure).map(e => { const a = minutes(e.heure), z = e.fin ? minutes(e.fin) : a + 30; return { d: a, f: Math.max(z, a + 30), t: e.nom, h: e.fin && e.fin !== e.heure ? `${e.heure} - ${e.fin}` : e.heure, s: e.source, c: couleur(e.source), perso: true }; })].sort((x, y) => x.d - y.d || y.f - x.f);
+  // Ce qui se chevauche se partage la largeur
+  for (let i = 0; i < l.length;) { let fin = l[i].f, j = i; const cols = []; while (j < l.length && (j === i || l[j].d < fin)) { const k = cols.findIndex(z => z <= l[j].d); l[j].col = k < 0 ? cols.push(0) - 1 : k; cols[l[j].col] = l[j].f; fin = Math.max(fin, l[j].f); j++; } for (; i < j; i++) l[i].n = cols.length; }
+  const h0 = Math.floor(Math.min(480, ...l.map(x => x.d)) / 60), h1 = Math.ceil(Math.max(1080, ...l.map(x => x.f)) / 60), PX = 1.15, t = h('div', { class: 'journee' }); t.style.height = (h1 - h0) * 60 * PX + 'px';
+  for (let i = h0; i < h1; i++) { const x = h('span', { class: 'heure' }, `${i}h`); x.style.top = (i - h0) * 60 * PX + 'px'; t.append(x); }
+  const zone = h('div', { class: 'zone' }); t.append(zone);
+  for (const x of l) { const b = h('div', { class: 'cours' + (x.annule ? ' annule' : '') + (x.f - x.d < 40 ? ' court' : ''), c: x.c }, h('p', { class: 'titre' }, x.t, x.etat ? h('span', { class: 'marque' }, x.etat) : null), h('p', { class: 'petit' }, x.h + (x.s ? ', ' + x.s : '')));
+    b.style.top = (x.d - h0 * 60) * PX + 'px'; b.style.height = (x.f - x.d) * PX - 3 + 'px'; b.style.left = x.col / x.n * 100 + '%'; b.style.width = `calc(${100 / x.n}% - 3px)`; zone.append(b); }
+  const m = new Date().getHours() * 60 + new Date().getMinutes(); if (jourVu === auj && m > h0 * 60 && m < h1 * 60) { const x = h('div', { class: 'maintenant' }); x.style.top = (m - h0 * 60) * PX + 'px'; zone.append(x); }
+  const connu = dc.length && jourVu <= dc.at(-1).date && jourVu >= dc[0].date, we = [0, 6].includes(jourDe(jourVu).getDay());
+  return h('div', {}, h('div', { class: 'ligne jours' }, h('button', { 'aria-label': 'Jour précédent', onclick: () => bouge(-1) }, '‹'), h('h2', { class: 'pousse' }, jourDe(jourVu).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, x => x.toUpperCase())), jourVu !== auj ? h('button', { onclick: () => { jourVu = auj; dessine(); } }, "Aujourd'hui") : null, h('button', { 'aria-label': 'Jour suivant', onclick: () => bouge(1) }, '›')),
+    entier.length ? h('ul', { class: 'liste entier' }, entier.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, e.source))))) : null,
+    !reels.length ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, conge ? 'Vacances, pas de cours' : connu || we ? 'Pas de cours' : "L'emploi du temps de ce jour n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, `Prochains cours : ${dit(suivant.date)}`) : null) : null,
+    l.length ? t : null, S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
+}
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
 function demande(m) { const t = prompt(`Que doit faire Aline pour « ${m.objet} » ? Laisse « fais le » si c'est évident.`, 'fais le'); if (t !== null) ordre({ a: 'mail_aline', id: m.id, texte: t || 'fais le' }, { dit: m.objet }); }
 
