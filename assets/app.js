@@ -15,7 +15,7 @@ function h(t, p = {}, ...enfants) {
   }
   e.append(...enfants.flat(9).filter(x => x != null && x !== false)); return e;
 }
-const TRACES = { accueil: 'M3 11l9-7 9 7v9H3zM10 20v-6h4v6', mails: 'M3 6h18v12H3zM3 7l9 7 9-7', devoirs: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 9h6M9 13h6', agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', taches: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7', sites: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c5 6 5 12 0 18M12 3c-5 6-5 12 0 18', coffre: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', verrou: 'M9 4H4v16h5M14 8l4 4-4 4M18 12H9', notes: 'M5 4h14v10l-6 6H5zM19 14h-6v6M8 9h8M8 13h3', maj: 'M20 11a8 8 0 10-2 6M20 5v6h-6' };
+const TRACES = { accueil: 'M3 11l9-7 9 7v9H3zM10 20v-6h4v6', mails: 'M3 6h18v12H3zM3 7l9 7 9-7', devoirs: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 9h6M9 13h6', agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', taches: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7', sites: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c5 6 5 12 0 18M12 3c-5 6-5 12 0 18', routines: 'M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1', coffre: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', verrou: 'M9 4H4v16h5M14 8l4 4-4 4M18 12H9', notes: 'M5 4h14v10l-6 6H5zM19 14h-6v6M8 9h8M8 13h3', maj: 'M20 11a8 8 0 10-2 6M20 5v6h-6' };
 function icone(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', TRACES[n]); s.append(p); return s; }
 let minuteur; function dis(t) { const a = $('#annonce'); a.textContent = t; a.classList.add('vu'); clearTimeout(minuteur); minuteur = setTimeout(() => a.classList.remove('vu'), 4500); }
 const lire = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -101,6 +101,8 @@ const vue = {
   devoirs: () => S.devoirs.map(x => { const f = enAttente('devoir_fait', x.id); return { ...x, fait: f ? f.v : x.fait, attend: !!f }; }),
   taches: () => [...S.taches.map(t => { const f = enAttente('tache_statut', t.id), a = enAttente('tache_aline', t.id); return { ...t, statut: f ? f.v : t.statut, aline: a ? 'demande' : t.aline, attend: !!f }; }), ...attente.filter(o => o.a === 'tache_ajout').map(o => ({ id: o.n, nom: o.nom, date: o.date, statut: 'afaire', liste: 'Orientation 2027', attend: true, neuf: true }))],
   sites: () => [...S.sites.filter(s => !enAttente('lien_retire', s.id)).map(s => { const f = enAttente('site_etat', s.id); return { ...s, actif: f ? f.v : s.actif, attend: !!f }; }), ...attente.filter(o => o.a === 'lien_ajout').map(o => ({ id: o.n, url: o.url, attend: true }))],
+  routines: () => (S.routines || []).filter(r => !enAttente('routine_suppr', r.id)).map(r => { const a = enAttente('routine_actif', r.id), m = enAttente('routine_modif', r.id), l = enAttente('routine_lance', r.id); return { ...r, actif: a ? a.v : r.actif, etat: m ? 'generation' : r.etat, lancee: !!l, attend: !!a }; }).concat(attente.filter(o => o.a === 'routine_genere').map(o => ({ id: o.n, desc: o.desc, etat: 'generation', jours: [], etapes: [], actif: true, neuf: true }))),
+  coches: (id, date) => { const c = new Set(S.coches?.[date]?.[id] || []); for (const o of attente) if (o.a === 'routine_coche' && o.id === id && o.date === date) o.v ? c.add(o.i) : c.delete(o.i); return c; },
   notes: () => { const m = new Map(S.notes.map(n => [n.id, n])); for (const o of attente) if (o.a === 'note') o.suppr ? m.delete(o.id) : m.set(o.id, o); return [...m.values()].sort((x, y) => y.t - x.t); }
 };
 const COULEURS = { 'boerio.timothee@gmail.com': '#5aa9e6', 'te.roibo@gmail.com': '#e58fb1', 'boerio.timothee@wolfflow.dev': '#7ed6a5', Devoirs: '#b59cf0', Basket: '#ff7043' }, PROJETS = ['#f2c14e', '#4fc4c4', '#c5d86d', '#e07a7a', '#b9a48c'];
@@ -113,7 +115,7 @@ const MATIERES = { 'MATH EXP': ['Maths expertes', '#b59cf0'], MATHEMATIQUES: ['M
 const matiere = m => MATIERES[m]?.[0] || m.charAt(0) + m.slice(1).toLowerCase();
 
 // ---------- écrans ----------
-const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', sites: 'Sites', coffre: 'Coffre' };
+const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', routines: 'Routines', sites: 'Sites', coffre: 'Coffre' };
 function va(p) { page = p; dessine(); scrollTo(0, 0); }
 function dessine() {
   if (!S || !secrete) return;
@@ -134,7 +136,8 @@ const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fi
 const ECRANS = {
   accueil() {
     const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
-    return h('div', { class: 'grille' },
+    const rj = routinesDu(auj);
+    return h('div', { class: 'grille' }, rj.length ? bloc('Routines du jour', 'routines', rj.map(r => h('li', {}, h('p', { class: 'titre' }, r.nom), h('p', { class: 'doux petit' }, `${r.heure ? r.heure + ', ' : ''}${vue.coches(r.id, auj).size} sur ${r.etapes.length}`))), '') : null,
       bloc('Mails à traiter', 'mails', m.slice(0, 4).map(m => h('li', {}, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}`))), 'Rien à traiter.'),
       bloc('Devoirs', 'devoirs', dv.slice(0, 4).map(x => h('li', {}, h('p', { class: 'titre' }, `${matiere(x.matiere)}, ${dit(x.date)}`), h('p', { class: 'doux petit' }, x.texte.split('\n')[0]))), 'Aucun devoir à venir.'),
       bloc('Tâches', 'taches', t.slice(0, 4).map(t => h('li', {}, h('p', { class: 'titre' }, t.nom), h('p', { class: t.date && t.date < auj ? 'rouge petit' : 'doux petit' }, t.date ? dit(t.date) : 'sans date'))), 'Aucune tâche ouverte.'),
@@ -238,8 +241,29 @@ function ecranJour() {
     !reels.length ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, conge ? 'Vacances, pas de cours' : connu || we ? 'Pas de cours' : "L'emploi du temps de ce jour n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, `Prochains cours : ${dit(suivant.date)}`) : null) : null,
     l.length ? t : null,
     h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs pour ce jour'), dj.length ? h('ul', { class: 'liste' }, dj.map(ligneDevoir)) : [rien('Aucun devoir à rendre.'), dvs ? h('button', { onclick: () => { jourVu = dvs.date; dessine(); } }, `Prochains devoirs : ${dit(dvs.date)}`) : null]),
+    routinesDu(jourVu).map(r => h('section', { class: 'bloc sans' }, h('h2', {}, r.nom + (r.heure ? `, ${r.heure}` : '')), jourVu <= auj ? etapes(r, jourVu) : h('ol', { class: 'doux' }, r.etapes.map(x => h('li', {}, x.t))))),
     S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
 }
+const JOURS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'], jourSem = date => (jourDe(date).getDay() + 6) % 7;
+const routinesDu = date => vue.routines().filter(r => r.etat === 'prete' && r.type === 'moi' && r.actif && r.jours.includes(jourSem(date))).sort((a, b) => (a.heure || '99').localeCompare(b.heure || '99'));
+const quandRoutine = r => (r.jours.length === 7 ? 'tous les jours' : r.jours.join() === '0,1,2,3,4' ? 'en semaine' : r.jours.join() === '5,6' ? 'le week-end' : r.jours.map(j => JOURS[j]).join(', ')) + (r.heure ? ` à ${r.heure}` : '');
+function etapes(r, date) {
+  const c = vue.coches(r.id, date);
+  return h('ul', { class: 'etapes' }, r.etapes.map((x, i) => h('li', {}, h('button', { role: 'checkbox', 'aria-checked': String(c.has(i)), onclick: () => ordre({ a: 'routine_coche', id: r.id, date, i, v: !c.has(i) }, { dit: r.nom }) }, h('span', { class: 'coche', 'aria-hidden': 'true' }), h('span', { class: 'pousse' }, x.t), x.min ? h('span', { class: 'doux petit' }, `${x.min} min`) : null))));
+}
+function carteRoutine(r, auj) {
+  if (r.etat === 'generation') return h('section', { class: 'forme' }, h('h2', {}, r.nom || 'Nouvelle routine'), h('p', { class: 'etat petit' }, 'Aline la prépare. Compte 5 à 10 minutes.'), h('p', { class: 'doux' }, r.desc));
+  const moi = r.type === 'moi', c = moi ? vue.coches(r.id, auj).size : 0, prevue = moi && r.actif && r.jours.includes(jourSem(auj)), modifie = () => { const t = prompt(`Que veux-tu changer dans « ${r.nom || 'cette routine'} » ?`, r.etat === 'probleme' ? r.desc : ''); if (t && t.trim()) ordre({ a: 'routine_modif', id: r.id, desc: t.trim() }, { dit: r.nom }); };
+  return h('section', { class: 'forme routine' + (r.actif ? '' : ' eteinte') + (r.attend ? ' attend' : '') }, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('h2', {}, r.nom || 'Routine à revoir'), h('p', { class: 'doux petit' }, r.etat === 'probleme' ? "Aline n'a pas pu la créer : reformule avec Modifier" : quandRoutine(r) + (prevue ? `, ${c} sur ${r.etapes.length}` : ''))), r.etat === 'prete' ? h('button', { class: 'inter', role: 'switch', 'aria-checked': String(r.actif), 'aria-label': `Activer ${r.nom}`, onclick: () => ordre({ a: 'routine_actif', id: r.id, v: !r.actif }, { dit: r.nom }) }) : null),
+    r.etat !== 'prete' ? h('p', {}, r.desc) : moi ? (prevue ? etapes(r, auj) : h('ol', { class: 'doux' }, r.etapes.map(x => h('li', {}, x.t + (x.min ? ` (${x.min} min)` : ''))))) : h('p', {}, r.consigne),
+    r.lancee ? h('p', { class: 'petit etat' }, 'Lancement demandé') : r.derniere ? h('p', { class: 'petit doux' }, `Dernière fois : ${quand(r.derniere.t)}${r.derniere.etat === 'probleme' ? ", Aline n'a pas pu : elle t'explique dans la discussion" : ''}`) : null,
+    h('div', { class: 'actions' }, !moi && r.etat === 'prete' && !r.lancee ? h('button', { onclick: () => ordre({ a: 'routine_lance', id: r.id }, { dit: r.nom }) }, 'Lancer maintenant') : null, h('button', { onclick: modifie }, 'Modifier'), h('button', { class: 'nu', onclick: () => { if (confirm(`Supprimer « ${r.nom || 'cette routine'} » ?`)) ordre({ a: 'routine_suppr', id: r.id }, { dit: r.nom }); } }, 'Supprimer')));
+}
+ECRANS.routines = () => {
+  const auj = iso(new Date()), l = vue.routines(), t = h('textarea', { rows: '3', maxlength: '1500', required: true, placeholder: 'Le soir en semaine, 30 min de maths, 15 min de NSI, puis mon sac' }), titre = (x, y) => y.length ? [h('h2', { class: 'groupe' }, x), y.map(r => carteRoutine(r, auj))] : null, ordreR = (a, b) => (b.actif - a.actif) || (a.heure || '99').localeCompare(b.heure || '99');
+  return h('div', {}, h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); if (t.value.trim()) { t.blur(); ordre({ a: 'routine_genere', desc: t.value.trim() }, { dit: 'nouvelle routine' }); } } }, h('label', {}, 'Décris ta routine', t), h('p', { class: 'doux petit' }, 'Des étapes à cocher pour toi, ou un travail pour Aline, par exemple « Aline, chaque dimanche à 18h, résume ma semaine de cours ».'), h('button', { class: 'fort', type: 'submit' }, 'Générer la routine')),
+    titre('En préparation', l.filter(r => r.etat !== 'prete')), titre('Les miennes', l.filter(r => r.etat === 'prete' && r.type === 'moi').sort(ordreR)), titre('Celles d’Aline', l.filter(r => r.etat === 'prete' && r.type === 'aline').sort(ordreR)), l.length ? null : rien('Aucune routine pour le moment.'));
+};
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
 function demande(x) { const tache = !!x.nom, nom = x.nom || x.objet, t = prompt(`Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, 'fais le'); if (t !== null) ordre({ a: tache ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || 'fais le' }, { dit: nom }); }
 
