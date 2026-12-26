@@ -103,7 +103,7 @@ const vue = {
   sites: () => [...S.sites.filter(s => !enAttente('lien_retire', s.id)).map(s => { const f = enAttente('site_etat', s.id); return { ...s, actif: f ? f.v : s.actif, attend: !!f }; }), ...attente.filter(o => o.a === 'lien_ajout').map(o => ({ id: o.n, url: o.url, attend: true }))],
   notes: () => { const m = new Map(S.notes.map(n => [n.id, n])); for (const o of attente) if (o.a === 'note') o.suppr ? m.delete(o.id) : m.set(o.id, o); return [...m.values()].sort((x, y) => y.t - x.t); }
 };
-const COULEURS = { 'boerio.timothee@gmail.com': '#5aa9e6', 'te.roibo@gmail.com': '#e58fb1', 'boerio.timothee@wolfflow.dev': '#7ed6a5', Devoirs: '#f2935c' }, PROJETS = ['#f2c14e', '#4fc4c4', '#c5d86d', '#e07a7a', '#b9a48c'];
+const COULEURS = { 'boerio.timothee@gmail.com': '#5aa9e6', 'te.roibo@gmail.com': '#e58fb1', 'boerio.timothee@wolfflow.dev': '#7ed6a5', Devoirs: '#b59cf0', Basket: '#ff7043' }, PROJETS = ['#f2c14e', '#4fc4c4', '#c5d86d', '#e07a7a', '#b9a48c'];
 function couleur(s) { if (COULEURS[s]) return COULEURS[s]; const p = [...new Set(S.taches.map(t => t.liste))].sort(), i = p.indexOf(s); return i < 0 ? '#8b95a1' : PROJETS[i % PROJETS.length]; }
 function evenements() {
   return [...S.agenda.map(a => ({ ...a })), ...vue.taches().filter(t => t.date && t.statut !== 'fini').map(t => ({ nom: t.nom, date: t.date, heure: '', source: t.liste, lien: t.lien })), ...vue.devoirs().map(x => ({ nom: `${matiere(x.matiere)} : ${x.texte.split('\n')[0] || 'à faire'}`, date: x.date, heure: '', source: 'Devoirs' }))]
