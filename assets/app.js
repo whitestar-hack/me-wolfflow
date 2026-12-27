@@ -24,7 +24,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms));
 const lienSur = u => /^https?:\/\//i.test(u || '') ? u : null;
 const texteLie = t => (t || '').split(/(https?:\/\/[^\s<>"]+)/).map((x, i) => i % 2 ? h('a', { href: x, target: '_blank', rel: 'noopener noreferrer' }, x) : x);
 
-let secrete = null, cle = null, S = null, page = 'accueil', attente = [], coffreCle = null, coffreFin, actif = Date.now(), panneReseau = false;
+let secrete = null, cle = null, S = null, page = 'accueil', attente = [], coffreCle = null, coffreFin, actif = Date.now(), panneReseau = false, monId = '';
 let filtreMail = 'faire', filtreTache = 'ouvertes', moisVu = new Date(), jourVu = iso(new Date()), vueAgenda = 'jour', caches = new Set(), ouverts = new Set();
 function iso(x) { return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; }
 const jourDe = s => { const [a, m, j] = s.split('-'); return new Date(a, m - 1, j); };
@@ -87,6 +87,28 @@ function boutonEmpreinte(m) {
   return go;
 }
 
+// ---------- notifications ----------
+const notifPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && !!S.vapid;
+const notifActive = () => { const f = enAttente('notif', monId); return f ? !!f.sub : (S.notif || []).includes(monId); };
+async function activeNotif() {
+  try {
+    if (await Notification.requestPermission() !== 'granted') { dis('Notifications refusées. Tu peux les autoriser dans les réglages du navigateur.'); return dessine(); }
+    const r = await navigator.serviceWorker.ready, v = d(S.vapid); let a = await r.pushManager.getSubscription();
+    if (a && b(new Uint8Array(a.options.applicationServerKey || [])) !== S.vapid) { await a.unsubscribe(); a = null; }
+    a ||= await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: v });
+    if (await ordre({ a: 'notif', id: monId, sub: a.toJSON() }, { dit: 'notifications' })) dis("C'est envoyé. Une notification d'essai arrive.");
+  } catch { dis('Ce navigateur ne permet pas les notifications. Essaie avec Chrome.'); }
+}
+async function coupeNotif() {
+  try { await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe(); } catch { }
+  if (await ordre({ a: 'notif', id: monId, sub: null }, { dit: 'notifications' })) dis('Notifications coupées sur cet appareil.');
+}
+function blocNotif() {
+  if (!notifPossible() || notifActive() || lire('me-notif-non')) return null; const non = Notification.permission === 'denied';
+  return h('section', { class: 'bloc' }, h('h2', {}, 'Notifications'), h('p', { class: 'doux petit corps' }, non ? "Elles sont bloquées pour ce site. Autorise-les dans les réglages du navigateur, puis reviens ici." : 'Cours annulé ou modifié, et rendez-vous de ton agenda. Rien d\'autre.'),
+    h('div', { class: 'actions' }, non ? null : h('button', { class: 'fort', onclick: activeNotif }, 'Activer les notifications'), h('button', { class: 'nu', onclick: () => { localStorage.setItem('me-notif-non', '1'); dessine(); } }, non ? 'Masquer' : 'Non merci')));
+}
+
 // ---------- entrée ----------
 async function idAppareil(pub) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', pub))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16); }
 function entree() {
@@ -130,7 +152,7 @@ async function charge(premier) {
   if (!secrete) return;
   try {
     const r = await telecharge(); if (!secrete) return;
-    const i = await idAppareil(d(lire(K).pub)), x = r.appareils[i]; if (!x) return ecranAutorisation();
+    const i = await idAppareil(d(lire(K).pub)), x = r.appareils[i]; if (!x) return ecranAutorisation(); monId = i;
     const o = d(x), k = nacl.box.open(o.slice(24), o.slice(0, 24), d(ALINE), secrete), z = d(r.z), t = k && nacl.secretbox.open(z.slice(24), z.slice(0, 24), k);
     if (!t) throw new Error('clé');
     cle = k; const neuf = JSON.parse(D.decode(t)); if (S && neuf.maj < S.maj) return; // une copie plus ancienne ne remplace jamais la plus récente
@@ -184,6 +206,9 @@ const matiere = m => MATIERES[m]?.[0] || m.charAt(0) + m.slice(1).toLowerCase();
 
 // ---------- écrans ----------
 const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', routines: 'Routines', sites: 'Sites', coffre: 'Coffre' };
+function ouvreJour(x) { if (/^\d{4}-\d\d-\d\d$/.test(x)) { jourVu = x; vueAgenda = 'jour'; S && secrete ? (page === 'agenda' ? dessine() : va('agenda')) : page = 'agenda'; } }
+if (location.hash.startsWith('#jour=')) { ouvreJour(location.hash.slice(6)); history.replaceState(null, '', '/'); }
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.jour) ouvreJour(String(e.data.jour)); }); // notification touchée
 function va(p) { if (p !== page) history.pushState({ p }, ''); page = p; dessine(); scrollTo(0, 0); }
 addEventListener('popstate', e => { page = PAGES[e.state?.p] ? e.state.p : 'accueil'; dessine(); scrollTo(0, 0); }); // bouton retour du téléphone
 function dessine() {
@@ -206,11 +231,12 @@ const ECRANS = {
   accueil() {
     const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
     const rj = routinesDu(auj);
-    return h('div', { class: 'grille' }, blocEmpreinte(), rj.length ? bloc('Routines du jour', 'routines', rj.map(r => h('li', {}, h('p', { class: 'titre' }, r.nom), h('p', { class: 'doux petit' }, `${r.heure ? r.heure + ', ' : ''}${vue.coches(r.id, auj).size} sur ${r.etapes.length}`))), '') : null,
+    return h('div', { class: 'grille' }, blocEmpreinte(), blocNotif(), rj.length ? bloc('Routines du jour', 'routines', rj.map(r => h('li', {}, h('p', { class: 'titre' }, r.nom), h('p', { class: 'doux petit' }, `${r.heure ? r.heure + ', ' : ''}${vue.coches(r.id, auj).size} sur ${r.etapes.length}`))), '') : null,
       bloc('Mails à traiter', 'mails', m.slice(0, 4).map(m => h('li', {}, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}`))), 'Rien à traiter.'),
       bloc('Devoirs', 'devoirs', dv.slice(0, 4).map(x => h('li', {}, h('p', { class: 'titre' }, `${matiere(x.matiere)}, ${dit(x.date)}`), h('p', { class: 'doux petit' }, x.texte.split('\n')[0]))), 'Aucun devoir à venir.'),
       bloc('Tâches', 'taches', t.slice(0, 4).map(t => h('li', {}, h('p', { class: 'titre' }, t.nom), h('p', { class: t.date && t.date < auj ? 'rouge petit' : 'doux petit' }, t.date ? dit(t.date) : 'sans date'))), 'Aucune tâche ouverte.'),
-      bloc('Agenda', 'agenda', ev.slice(0, 4).map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, dit(e.date) + (e.heure ? ` à ${e.heure}` : ''))))), 'Rien de prévu.'));
+      bloc('Agenda', 'agenda', ev.slice(0, 4).map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, dit(e.date) + (e.heure ? ` à ${e.heure}` : ''))))), 'Rien de prévu.'),
+      notifPossible() && notifActive() ? h('div', { class: 'ligne' }, h('button', { class: 'nu petit', onclick: coupeNotif }, 'Couper les notifications')) : null);
   },
   mails() {
     const F = { faire: ['À traiter', m => !m.fait], ecole: ['École Directe', m => m.ed && !m.fait], faits: ['Faits', m => m.fait] }, l = vue.mails().filter(F[filtreMail][1]);
