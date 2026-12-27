@@ -31,6 +31,20 @@ const jourDe = s => { const [a, m, j] = s.split('-'); return new Date(a, m - 1, 
 const dit = s => { const n = Math.round((jourDe(s) - jourDe(iso(new Date()))) / 864e5); return n === 0 ? "aujourd'hui" : n === 1 ? 'demain' : n === -1 ? 'hier' : jourDe(s).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }); };
 const quand = t => { const x = new Date(t * 1000); return iso(x) === iso(new Date()) ? x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
 
+// ---------- appli ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => { });
+const enAppli = () => matchMedia('(display-mode: standalone)').matches, surAndroid = /Android/i.test(navigator.userAgent);
+let invite = null;
+const aideAppli = h('p', { class: 'doux petit', hidden: true, role: 'status' }, 'Ouvre le menu de ton navigateur, puis choisis « Installer » ou « Ajouter à… », « Écran d\'accueil ».');
+const boutonAppli = h('button', { type: 'button', onclick: async () => {
+  if (!invite) { aideAppli.hidden = false; return; }
+  const i = invite; invite = null; i.prompt(); const c = await i.userChoice; if (c.outcome !== 'accepted') aideAppli.hidden = false; montreAppli();
+} }, "Installer l'appli");
+function montreAppli() { boutonAppli.hidden = enAppli() || !(invite || surAndroid); if (boutonAppli.hidden) aideAppli.hidden = true; }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invite = e; montreAppli(); });
+addEventListener('appinstalled', () => { invite = null; boutonAppli.hidden = aideAppli.hidden = true; dis("Appli installée. Ouvre-la depuis ton écran d'accueil."); });
+montreAppli();
+
 // ---------- entrée ----------
 async function idAppareil(pub) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', pub))].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 16); }
 function entree() {
@@ -44,7 +58,7 @@ function ecranCreation() {
     go.disabled = true; m.textContent = ''; go.textContent = 'Un instant…'; await pause(50);
     const p = nacl.box.keyPair(), sel = nacl.randomBytes(16), n = nacl.randomBytes(24), z = nacl.secretbox(p.secretKey, n, await derive(x.value, sel));
     localStorage.setItem(K, JSON.stringify({ pub: b(p.publicKey), sel: b(sel), n: b(n), z: b(z) })); secrete = p.secretKey; actif = Date.now(); charge(true);
-  } }, h('h1', {}, 'Choisis ton mot de passe'), h('p', { class: 'doux' }, 'Il ouvre ton tableau de bord sur cet appareil. Personne ne peut le retrouver à ta place.'), h('label', {}, 'Mot de passe', x), h('label', {}, 'Encore une fois', y), m, go));
+  } }, h('h1', {}, 'Choisis ton mot de passe'), h('p', { class: 'doux' }, 'Il ouvre ton tableau de bord sur cet appareil. Personne ne peut le retrouver à ta place.'), h('label', {}, 'Mot de passe', x), h('label', {}, 'Encore une fois', y), m, go, boutonAppli, aideAppli));
 }
 function ecranMdp() {
   const x = champMdp('Mot de passe', 'current-password'), m = h('p', { class: 'rouge', role: 'alert' }), go = h('button', { class: 'fort', type: 'submit' }, 'Ouvrir');
@@ -53,12 +67,12 @@ function ecranMdp() {
     const a = lire(K), s = nacl.secretbox.open(d(a.z), d(a.n), await derive(x.value, d(a.sel)));
     if (!s) { await pause(600); go.disabled = false; go.textContent = 'Ouvrir'; m.textContent = 'Mot de passe incorrect.'; x.select(); return; }
     secrete = s; actif = Date.now(); charge(true);
-  } }, h('h1', {}, 'Bonjour Timothée'), h('label', {}, 'Mot de passe', x), m, go, h('button', { type: 'button', class: 'nu', onclick: () => { if (confirm('Effacer cet appareil ? Il faudra choisir un nouveau mot de passe et le faire autoriser par Aline.')) { localStorage.clear(); entree(); } } }, 'Mot de passe oublié'))); x.focus();
+  } }, h('h1', {}, 'Bonjour Timothée'), h('label', {}, 'Mot de passe', x), m, go, h('button', { type: 'button', class: 'nu', onclick: () => { if (confirm('Effacer cet appareil ? Il faudra choisir un nouveau mot de passe et le faire autoriser par Aline.')) { localStorage.clear(); entree(); } } }, 'Mot de passe oublié'), boutonAppli, aideAppli)); x.focus();
 }
 function ecranAutorisation() {
   const code = 'APPAREIL1.' + lire(K).pub;
   app.replaceChildren(h('div', { class: 'entree' }, h('h1', {}, 'Fais autoriser cet appareil'), h('p', { class: 'doux' }, "Envoie ce code à Aline dans votre discussion. Il n'est pas secret. Reviens ensuite ici."), h('textarea', { readonly: true, rows: '3', 'aria-label': 'Code de cet appareil' }, code),
-    h('button', { class: 'fort', onclick: () => copie(code) }, 'Copier le code'), h('button', { onclick: () => charge(true) }, "C'est autorisé, ouvrir")));
+    h('button', { class: 'fort', onclick: () => copie(code) }, 'Copier le code'), h('button', { onclick: () => charge(true) }, "C'est autorisé, ouvrir"), boutonAppli, aideAppli));
 }
 function verrouille() { secrete = cle = S = coffreCle = null; attente = []; document.querySelectorAll('.voile,.postit,.editeur').forEach(e => e.remove()); entree(); }
 async function copie(t) { try { await navigator.clipboard.writeText(t); dis('Copié.'); } catch { dis('Copie refusée par le navigateur : sélectionne le texte à la main.'); } }
@@ -127,7 +141,8 @@ const matiere = m => MATIERES[m]?.[0] || m.charAt(0) + m.slice(1).toLowerCase();
 
 // ---------- écrans ----------
 const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', routines: 'Routines', sites: 'Sites', coffre: 'Coffre' };
-function va(p) { page = p; dessine(); scrollTo(0, 0); }
+function va(p) { if (p !== page) history.pushState({ p }, ''); page = p; dessine(); scrollTo(0, 0); }
+addEventListener('popstate', e => { page = PAGES[e.state?.p] ? e.state.p : 'accueil'; dessine(); scrollTo(0, 0); }); // bouton retour du téléphone
 function dessine() {
   if (!S || !secrete) return;
   const nb = { mails: vue.mails().filter(m => !m.fait).length, devoirs: vue.devoirs().filter(x => !x.fait).length };
