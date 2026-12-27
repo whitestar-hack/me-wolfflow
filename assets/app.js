@@ -49,7 +49,7 @@ montreAppli();
 // La clé de l'appareil est chiffrée une seconde fois avec un secret que le téléphone ne rend qu'après l'empreinte
 // (WebAuthn, extension PRF). Le mot de passe reste toujours valable.
 const F = 'me-empreinte', alea = n => crypto.getRandomValues(new Uint8Array(n));
-let empreintePossible = false;
+let empreintePossible = false, demandeEnCours = false; // le code du téléphone peut masquer la page pendant la demande
 if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(v => { empreintePossible = v; if (v && S && page === 'accueil' && !occupe()) dessine(); }).catch(() => { });
 const cleEmpreinte = async r => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...E.encode('me-empreinte-1'), ...new Uint8Array(r)])));
 async function demandeEmpreinte(id, sel) {
@@ -57,6 +57,7 @@ async function demandeEmpreinte(id, sel) {
   const r = c.getClientExtensionResults().prf?.results?.first; if (!r) throw new Error('prf'); return cleEmpreinte(r);
 }
 async function activeEmpreinte() {
+  if (demandeEnCours) return; demandeEnCours = true;
   try {
     const sel = alea(32), c = await navigator.credentials.create({ publicKey: { challenge: alea(32), rp: { id: location.hostname, name: 'Mon tableau de bord' }, user: { id: alea(16), name: 'Mon tableau de bord', displayName: 'Mon tableau de bord' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, timeout: 60000, extensions: { prf: { eval: { first: sel } } } } });
@@ -64,16 +65,24 @@ async function activeEmpreinte() {
     if (!secrete) return; const n = nacl.randomBytes(24);
     localStorage.setItem(F, JSON.stringify({ id: b(id), sel: b(sel), n: b(n), z: b(nacl.secretbox(secrete, n, k)) })); actif = Date.now(); dis('Empreinte activée. Elle servira à la prochaine ouverture.'); dessine();
   } catch (e) { dis(e.name === 'NotAllowedError' ? 'Annulé : rien n\'a changé.' : 'Ce navigateur ne permet pas d\'ouvrir avec l\'empreinte. Garde ton mot de passe.'); }
+  finally { demandeEnCours = false; }
+}
+function blocEmpreinte() {
+  if (lire(F) || lire('me-empreinte-non')) return null;
+  const non = h('button', { class: 'nu', onclick: () => { localStorage.setItem('me-empreinte-non', '1'); dessine(); } }, empreintePossible ? 'Non merci' : 'Masquer');
+  if (!empreintePossible) return surAndroid ? h('section', { class: 'bloc' }, h('h2', {}, 'Empreinte indisponible ici'), h('p', { class: 'doux petit corps' }, "Ce navigateur ne la propose pas. Essaie avec Chrome, et vérifie qu'une empreinte et un code de verrouillage sont réglés sur ton téléphone."), h('div', { class: 'actions' }, non)) : null;
+  return h('section', { class: 'bloc' }, h('h2', {}, "Ouvrir avec l'empreinte"), h('p', { class: 'doux petit corps' }, "Plus besoin de taper ton mot de passe sur cet appareil. Le code de déverrouillage du téléphone marchera aussi."), h('div', { class: 'actions' }, h('button', { class: 'fort', onclick: activeEmpreinte }, "Activer l'empreinte"), non));
 }
 function boutonEmpreinte(m) {
   const a = lire(F); if (!a) return null;
-  const go = h('button', { class: 'fort', type: 'button', onclick: async () => {
-    go.disabled = true; m.textContent = '';
+  const go = h('button', { class: 'fort', type: 'button', onclick: async e => {
+    if (demandeEnCours) return; demandeEnCours = true; go.disabled = true; m.textContent = '';
     try {
       const s = nacl.secretbox.open(d(a.z), d(a.n), await demandeEmpreinte(d(a.id), d(a.sel)));
       if (!s || b(nacl.box.keyPair.fromSecretKey(s).publicKey) !== lire(K).pub) throw new Error('clé');
       secrete = s; actif = Date.now(); charge(true);
-    } catch { go.disabled = false; m.textContent = "L'empreinte n'a pas marché. Réessaie ou utilise ton mot de passe."; }
+    } catch { go.disabled = false; if (e.isTrusted) m.textContent = "L'empreinte n'a pas marché. Réessaie ou utilise ton mot de passe."; }
+    finally { demandeEnCours = false; }
   } }, "Ouvrir avec l'empreinte");
   return go;
 }
@@ -100,14 +109,15 @@ function ecranMdp() {
     const a = lire(K), s = nacl.secretbox.open(d(a.z), d(a.n), await derive(x.value, d(a.sel)));
     if (!s) { await pause(600); go.disabled = false; go.textContent = nomGo; m.textContent = 'Mot de passe incorrect.'; x.select(); return; }
     secrete = s; actif = Date.now(); charge(true);
-  } }, h('h1', {}, 'Bonjour Timothée'), doigt, h('label', {}, 'Mot de passe', x), m, go, h('button', { type: 'button', class: 'nu', onclick: () => { if (confirm('Effacer cet appareil ? Il faudra choisir un nouveau mot de passe et le faire autoriser par Aline.')) { localStorage.clear(); entree(); } } }, 'Mot de passe oublié'), doigt && h('button', { type: 'button', class: 'nu', onclick: () => { localStorage.removeItem(F); entree(); } }, "Ne plus utiliser l'empreinte"), boutonAppli, aideAppli)); if (!doigt) x.focus();
+  } }, h('h1', {}, 'Bonjour Timothée'), doigt, h('label', {}, 'Mot de passe', x), m, go, h('button', { type: 'button', class: 'nu', onclick: () => { if (confirm('Effacer cet appareil ? Il faudra choisir un nouveau mot de passe et le faire autoriser par Aline.')) { localStorage.clear(); entree(); } } }, 'Mot de passe oublié'), doigt && h('button', { type: 'button', class: 'nu', onclick: () => { localStorage.removeItem(F); entree(); } }, "Ne plus utiliser l'empreinte"), boutonAppli, aideAppli)); if (!doigt) x.focus(); else if (!manuel && !document.hidden) doigt.click(); manuel = false;
 }
 function ecranAutorisation() {
   const code = 'APPAREIL1.' + lire(K).pub;
   app.replaceChildren(h('div', { class: 'entree' }, h('h1', {}, 'Fais autoriser cet appareil'), h('p', { class: 'doux' }, "Envoie ce code à Aline dans votre discussion. Il n'est pas secret. Reviens ensuite ici."), h('textarea', { readonly: true, rows: '3', 'aria-label': 'Code de cet appareil' }, code),
     h('button', { class: 'fort', onclick: () => copie(code) }, 'Copier le code'), h('button', { onclick: () => charge(true) }, "C'est autorisé, ouvrir"), boutonAppli, aideAppli));
 }
-function verrouille() { secrete = cle = S = coffreCle = null; attente = []; document.querySelectorAll('.voile,.postit,.editeur').forEach(e => e.remove()); entree(); }
+let manuel = false, quitte = 0; // manuel : verrouillé avec le bouton, on ne redemande pas l'empreinte aussitôt
+function verrouille(e) { manuel = !!e?.isTrusted; secrete = cle = S = coffreCle = null; attente = []; document.querySelectorAll('.voile,.postit,.editeur').forEach(e => e.remove()); entree(); }
 async function copie(t) { try { await navigator.clipboard.writeText(t); dis('Copié.'); } catch { dis('Copie refusée par le navigateur : sélectionne le texte à la main.'); } }
 
 // ---------- données ----------
@@ -196,12 +206,11 @@ const ECRANS = {
   accueil() {
     const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
     const rj = routinesDu(auj);
-    return h('div', { class: 'grille' }, rj.length ? bloc('Routines du jour', 'routines', rj.map(r => h('li', {}, h('p', { class: 'titre' }, r.nom), h('p', { class: 'doux petit' }, `${r.heure ? r.heure + ', ' : ''}${vue.coches(r.id, auj).size} sur ${r.etapes.length}`))), '') : null,
+    return h('div', { class: 'grille' }, blocEmpreinte(), rj.length ? bloc('Routines du jour', 'routines', rj.map(r => h('li', {}, h('p', { class: 'titre' }, r.nom), h('p', { class: 'doux petit' }, `${r.heure ? r.heure + ', ' : ''}${vue.coches(r.id, auj).size} sur ${r.etapes.length}`))), '') : null,
       bloc('Mails à traiter', 'mails', m.slice(0, 4).map(m => h('li', {}, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}`))), 'Rien à traiter.'),
       bloc('Devoirs', 'devoirs', dv.slice(0, 4).map(x => h('li', {}, h('p', { class: 'titre' }, `${matiere(x.matiere)}, ${dit(x.date)}`), h('p', { class: 'doux petit' }, x.texte.split('\n')[0]))), 'Aucun devoir à venir.'),
       bloc('Tâches', 'taches', t.slice(0, 4).map(t => h('li', {}, h('p', { class: 'titre' }, t.nom), h('p', { class: t.date && t.date < auj ? 'rouge petit' : 'doux petit' }, t.date ? dit(t.date) : 'sans date'))), 'Aucune tâche ouverte.'),
-      bloc('Agenda', 'agenda', ev.slice(0, 4).map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, dit(e.date) + (e.heure ? ` à ${e.heure}` : ''))))), 'Rien de prévu.'),
-      empreintePossible && !lire(F) ? h('section', { class: 'bloc' }, h('h2', {}, "Ouvrir avec l'empreinte"), h('p', { class: 'doux petit corps' }, "Plus rapide que le mot de passe, sur cet appareil seulement. Le code de déverrouillage du téléphone marchera aussi."), h('div', { class: 'actions' }, h('button', { onclick: activeEmpreinte }, "Activer l'empreinte"))) : null);
+      bloc('Agenda', 'agenda', ev.slice(0, 4).map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, dit(e.date) + (e.heure ? ` à ${e.heure}` : ''))))), 'Rien de prévu.'));
   },
   mails() {
     const F = { faire: ['À traiter', m => !m.fait], ecole: ['École Directe', m => m.ed && !m.fait], faits: ['Faits', m => m.fait] }, l = vue.mails().filter(F[filtreMail][1]);
@@ -355,5 +364,9 @@ function edite(x) {
 
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => actif = Date.now(), { passive: true });
 setInterval(() => { if (secrete && Date.now() - actif > 18e5) verrouille(); else if (secrete && S && !document.hidden) charge(); }, 12e4);
-document.addEventListener('visibilitychange', () => { if (document.hidden || !secrete) return; if (Date.now() - actif > 18e5) verrouille(); else if (S) charge(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { quitte = Date.now(); return; }
+  if (demandeEnCours) return;
+  if (!secrete) { if (lire(F) && quitte && Date.now() - quitte > 3e4) entree(); return; }
+  if (Date.now() - actif > 18e5 || (lire(F) && quitte && Date.now() - quitte > 6e4 && !$('.editeur'))) verrouille(); else if (S) charge(); });
 entree();
