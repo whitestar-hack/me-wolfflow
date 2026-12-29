@@ -236,7 +236,7 @@ function ligneDevoir(v) {
       ALINE_ETAT[v.aline] ? h('p', { class: 'petit etat' }, v.aline === 'fini' ? 'Aline a répondu' : ALINE_ETAT[v.aline]) : null,
       h('div', { class: 'actions' }, v.fait ? h('button', { class: 'nu', onclick: bascule }, 'Remettre à faire') : h('button', { class: 'valide', onclick: bascule }, "C'est fait"),
         !v.fait && !['demande', 'pris'].includes(v.aline) ? h('button', { onclick: () => demande(v) }, 'Demander à Aline') : null,
-        reponseDe(v.id) ? h('button', { onclick: () => voirReponse(reponseDe(v.id)) }, 'Voir la réponse') : null,
+        boutonReponse(v.id),
         long ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(k) : ouverts.add(k); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null)));
 }
 const triFaits = l => [...l].sort((a, b) => !!a.fait - !!b.fait); // ce qui reste à faire d'abord
@@ -263,7 +263,7 @@ const ECRANS = {
         return h('li', { class: m.attend ? 'attend' : null }, h('div', { class: 'ligne' }, point(m.a), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, m.objet), h('p', { class: 'doux petit' }, `${m.de}, ${quand(m.t)}, ${m.a}`))),
           m.resume ? h('p', { class: 'corps' }, texteLie(m.resume)) : null, m.texte ? h('p', { class: 'corps' + (m.resume ? ' doux' : '') }, texteLie(o || m.texte.length < 180 ? m.texte : m.texte.slice(0, 160).trim() + '…')) : null, etat ? h('p', { class: 'petit doux corps' }, etat) : null,
           h('div', { class: 'actions' }, h('button', { class: m.fait ? null : 'fort', onclick: () => ordre({ a: 'mail_fait', id: m.id, copies: m.copies || [], v: !m.fait, discord: m.discord }, { dit: m.objet }) }, m.fait ? 'Remettre à traiter' : "C'est fait"),
-            !m.fait && !['demande', 'pris'].includes(m.aline) ? h('button', { onclick: () => demande(m) }, 'Aline, fais-le') : null, m.texte && m.texte.length >= 180 ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(m.id) : ouverts.add(m.id); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null, h('a', { href: lienSur(m.lien), target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir dans Gmail'))); })) : rien(filtreMail === 'faits' ? 'Aucun mail terminé.' : 'Rien à traiter ici.'));
+            !m.fait && !['demande', 'pris'].includes(m.aline) ? h('button', { onclick: () => demande(m) }, 'Aline, fais-le') : null, boutonReponse(m.id, ...(m.copies || [])), m.texte && m.texte.length >= 180 ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(m.id) : ouverts.add(m.id); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null, h('a', { href: lienSur(m.lien), target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir dans Gmail'))); })) : rien(filtreMail === 'faits' ? 'Aucun mail terminé.' : 'Rien à traiter ici.'));
   },
   devoirs() {
     const l = vue.devoirs(), j = [...new Set(l.map(x => x.date))];
@@ -288,7 +288,7 @@ const ECRANS = {
     return h('div', {}, h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); if (nom.value.trim()) { nom.blur(); ordre({ a: 'tache_ajout', nom: nom.value.trim(), date: date.value || null }, { dit: nom.value }); } } }, h('div', { class: 'rang' }, h('label', {}, 'Nouvelle tâche', nom), h('label', {}, 'Pour le', date), h('button', { class: 'fort', type: 'submit' }, 'Ajouter'))),
       h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n]]) => h('button', { 'aria-pressed': String(filtreTache === k), onclick: () => { filtreTache = k; dessine(); } }, n))),
       l.length ? h('ul', { class: 'liste' }, l.map(t => h('li', { class: 'ligne tache' + (t.attend ? ' attend' : '') }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, lienSur(t.lien) ? h('a', { href: t.lien, target: '_blank', rel: 'noopener noreferrer' }, t.nom) : t.nom), h('p', { class: t.date && t.date < iso(new Date()) && t.statut !== 'fini' ? 'rouge petit' : 'doux petit' }, `${t.date ? dit(t.date) : 'sans date'}, ${t.liste}`), ALINE_ETAT[t.aline] ? h('p', { class: 'petit etat' }, ALINE_ETAT[t.aline]) : null),
-        !t.neuf && t.statut !== 'fini' && !['demande', 'pris'].includes(t.aline) ? h('button', { onclick: () => demande(t) }, 'Aline, fais-le') : null,
+        !t.neuf && t.statut !== 'fini' && !['demande', 'pris'].includes(t.aline) ? h('button', { onclick: () => demande(t) }, 'Aline, fais-le') : null, boutonReponse(t.id),
         t.neuf ? null : h('div', { class: 'seg', role: 'group', 'aria-label': `Statut de ${t.nom}` }, [['afaire', 'À faire'], ['encours', 'En cours'], ['fini', 'Fini']].map(([k, n]) => h('button', { 'aria-pressed': String(t.statut === k), onclick: () => t.statut !== k && ordre({ a: 'tache_statut', id: t.id, v: k }, { dit: t.nom }) }, n)))))) : rien('Rien ici.'));
   },
   sites() {
@@ -407,10 +407,20 @@ function miseEnForme(t) {
   return z;
 }
 const ARCHIVE = 14 * 86400; let filtreReponse = 'recentes';
-const reponseDe = devoir => (S.reponses || []).find(r => r.devoir === devoir), ancienne = r => Date.now() / 1000 - r.t > ARCHIVE;
+const reponseDe = (...ids) => (S.reponses || []).find(r => ids.includes(r.devoir || r.mail || r.tache)), ancienne = r => Date.now() / 1000 - r.t > ARCHIVE;
 const titreReponse = r => r.matiere ? `${matiere(r.matiere)}, pour ${jourDe(r.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}` : r.titre;
+const boutonReponse = (...ids) => { const r = reponseDe(...ids); return r ? h('button', { onclick: () => voirReponse(r) }, 'Voir la réponse') : null; };
+let cible = null; // lien direct reçu dans la discussion : /reponses/#identifiant
+function lisCible() { const m = location.hash.match(/^#(site-[\w-]{1,40})$/); if (m && pageAdresse() === 'reponses') { cible = m[1]; if (S && secrete) { page = 'reponses'; dessine(); } } }
+lisCible(); addEventListener('hashchange', lisCible);
+function ouvreCible() {
+  const r = cible && (S.reponses || []).find(r => r.id === cible); if (!r) return;
+  cible = null; ouverts.add('rep-' + r.id); filtreReponse = ancienne(r) ? 'archives' : 'recentes'; history.replaceState({ p: 'reponses' }, '', adresse('reponses'));
+  setTimeout(() => document.getElementById('rep-' + r.id)?.scrollIntoView({ block: 'start' }));
+}
 function voirReponse(r) { ouverts.add('rep-' + r.id); filtreReponse = ancienne(r) ? 'archives' : 'recentes'; va('reponses'); document.getElementById('rep-' + r.id)?.scrollIntoView({ block: 'start' }); }
 ECRANS.reponses = () => {
+  ouvreCible();
   const F = { recentes: ['Récentes', r => !ancienne(r)], archives: ['Archives', ancienne] }, tout = S.reponses || [], l = tout.filter(F[filtreReponse][1]), jour = t => new Date(t * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: iso(new Date(t * 1000)).slice(0, 4) === iso(new Date()).slice(0, 4) ? undefined : 'numeric' });
   return h('div', {}, h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n, f]]) => h('button', { 'aria-pressed': String(filtreReponse === k), onclick: () => { filtreReponse = k; dessine(); } }, `${n} (${tout.filter(f).length})`))),
     l.map(r => { const k = 'rep-' + r.id, e = h('details', { class: 'dossier reponse', id: k, c: MATIERES[r.matiere]?.[1] || '#8b95a1' }, h('summary', {}, h('span', { class: 'pousse' }, h('span', { class: 'titre' }, titreReponse(r)), h('span', { class: 'doux petit' }, jour(r.t)))),
