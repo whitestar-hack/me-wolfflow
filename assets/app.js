@@ -188,7 +188,7 @@ const enAttente = (a, id) => attente.findLast(o => o.a === a && o.id === id);
 // Ce qui est affiché = dernières données + actions envoyées mais pas encore confirmées
 const vue = {
   mails: () => S.mails.map(m => { const f = enAttente('mail_fait', m.id), a = enAttente('mail_aline', m.id); return { ...m, fait: f ? f.v : m.fait, aline: a ? 'demande' : m.aline, attend: !!(f || a) }; }),
-  devoirs: () => S.devoirs.map(x => { const f = enAttente('devoir_fait', x.id); return { ...x, fait: f ? f.v : x.fait, attend: !!f }; }),
+  devoirs: () => S.devoirs.map(x => { const f = enAttente('devoir_fait', x.id), a = enAttente('devoir_aline', x.id); return { ...x, fait: f ? f.v : x.fait, aline: a ? 'demande' : x.aline, attend: !!f }; }),
   taches: () => [...S.taches.map(t => { const f = enAttente('tache_statut', t.id), a = enAttente('tache_aline', t.id); return { ...t, statut: f ? f.v : t.statut, aline: a ? 'demande' : t.aline, attend: !!f }; }), ...attente.filter(o => o.a === 'tache_ajout').map(o => ({ id: o.n, nom: o.nom, date: o.date, statut: 'afaire', liste: 'Orientation 2027', attend: true, neuf: true }))],
   sites: () => [...S.sites.filter(s => !enAttente('lien_retire', s.id)).map(s => { const f = enAttente('site_etat', s.id); return { ...s, actif: f ? f.v : s.actif, attend: !!f }; }), ...attente.filter(o => o.a === 'lien_ajout').map(o => ({ id: o.n, url: o.url, attend: true }))],
   routines: () => (S.routines || []).filter(r => !enAttente('routine_suppr', r.id)).map(r => { const a = enAttente('routine_actif', r.id), m = enAttente('routine_modif', r.id), l = enAttente('routine_lance', r.id), d = enAttente('routine_dossier', r.id); return { ...r, dossier: d ? d.v : r.dossier, actif: a ? a.v : r.actif, etat: m ? 'generation' : r.etat, lancee: !!l, attend: !!a }; }).concat(attente.filter(o => o.a === 'routine_genere').map(o => ({ id: o.n, desc: o.desc, etat: 'generation', jours: [], etapes: [], actif: true, neuf: true }))),
@@ -198,7 +198,7 @@ const vue = {
 const COULEURS = { 'boerio.timothee@gmail.com': '#5aa9e6', 'te.roibo@gmail.com': '#e58fb1', 'boerio.timothee@wolfflow.dev': '#7ed6a5', Devoirs: '#b59cf0', Basket: '#ff7043' }, PROJETS = ['#f2c14e', '#4fc4c4', '#c5d86d', '#e07a7a', '#b9a48c'];
 function couleur(s) { if (COULEURS[s]) return COULEURS[s]; const p = [...new Set(S.taches.map(t => t.liste))].sort(), i = p.indexOf(s); return i < 0 ? '#8b95a1' : PROJETS[i % PROJETS.length]; }
 function evenements() {
-  return [...S.agenda.map(a => ({ ...a })), ...vue.taches().filter(t => t.date && t.statut !== 'fini').map(t => ({ nom: t.nom, date: t.date, heure: '', source: t.liste, lien: t.lien })), ...vue.devoirs().map(x => ({ nom: `${matiere(x.matiere)} : ${x.texte.split('\n')[0] || 'à faire'}`, date: x.date, heure: '', source: 'Devoirs' }))]
+  return [...S.agenda.map(a => ({ ...a })), ...vue.taches().filter(t => t.date && t.statut !== 'fini').map(t => ({ nom: t.nom, date: t.date, heure: '', source: t.liste, lien: t.lien })), ...vue.devoirs().map(x => ({ nom: `${matiere(x.matiere)} : ${x.texte.split('\n')[0] || 'à faire'}`, date: x.date, heure: '', source: 'Devoirs', fait: x.fait }))]
     .sort((x, y) => (x.date + x.heure).localeCompare(y.date + y.heure));
 }
 const MATIERES = { 'MATH EXP': ['Maths expertes', '#b59cf0'], MATHEMATIQUES: ['Maths', '#5aa9e6'], 'NUMERIQUE SC.INFORM.': ['NSI', '#4fc4c4'], BASK: ['Basket', '#f2935c'], 'ENS. SC': ['Enseignement scientifique', '#7ed6a5'], 'ED.PHYSIQUE & SPORT.': ['EPS', '#c5d86d'], 'ACCOMPAGNEMT. PERSO.': ['Accompagnement perso', '#a3adb5'], 'HISTOIRE-GEOGRAPHIE': ['Histoire-géo', '#e07a7a'], 'ENS. MORAL & CIVIQUE': ['EMC', '#e07a7a'], 'ENS CULT RELIG': ['Culture religieuse', '#b9a48c'], PHILOSOPHIE: ['Philo', '#e58fb1'], ANGLAIS: ['Anglais', '#f2c14e'], ALLEMAND: ['Allemand', '#d9a066'] };
@@ -224,8 +224,23 @@ function dessine() {
 const rien = t => h('p', { class: 'doux' }, t);
 const bloc = (t, p, l, vide) => h('section', { class: 'bloc' }, h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, t), h('button', { class: 'nu petit', onclick: () => va(p), 'aria-label': `Tout voir : ${t}` }, 'Tout voir')), l.length ? h('ul', { class: 'liste' }, l) : rien(vide));
 const point = s => h('span', { class: 'point', c: couleur(s), title: s });
-const caseFait = (x, f) => h('button', { onclick: f, class: x.fait ? '' : null }, x.fait ? 'À refaire' : "C'est fait");
-const ligneDevoir = v => h('li', { class: v.attend ? 'attend' : null }, h('div', { class: 'ligne' }, h('div', { class: 'pousse' }, h('p', { class: 'titre' }, matiere(v.matiere) + (v.controle || /\bDS\b/.test(v.texte) ? ' (contrôle)' : '')), h('p', { class: 'doux petit' }, v.prof)), caseFait(v, () => ordre({ a: 'devoir_fait', id: v.id, v: !v.fait }, { dit: 'devoir' }))), h('p', { class: 'corps' + (v.fait ? ' doux' : '') }, texteLie(v.texte)));
+const estControle = v => v.controle || /\bDS\b/.test(v.texte);
+function ligneDevoir(v) {
+  const nom = matiere(v.matiere), bascule = () => ordre({ a: 'devoir_fait', id: v.id, v: !v.fait }, { dit: 'devoir' }), k = 'devoir-' + v.id, long = v.fait && (v.texte.includes('\n') || v.texte.length > 90), o = ouverts.has(k);
+  return h('li', { class: 'devoir' + (v.fait ? ' fait' : ''), c: MATIERES[v.matiere]?.[1] || '#8b95a1' },
+    h('button', { class: 'rond', role: 'checkbox', 'aria-checked': String(!!v.fait), 'aria-label': `${nom}, devoir fait`, onclick: bascule }, h('span', { class: 'coche', 'aria-hidden': 'true' })),
+    h('div', { class: 'pousse' }, h('div', { class: 'haut' }, h('p', { class: 'titre' }, nom), estControle(v) ? h('span', { class: 'puce controle' }, 'Contrôle') : null, h('span', { class: 'puce ' + (v.fait ? 'ok' : 'reste') }, v.fait ? 'Fait' : 'À faire')),
+      h('p', { class: 'corps' }, texteLie(long && !o ? v.texte.split('\n')[0].slice(0, 90).trim() + '…' : v.texte)), v.prof ? h('p', { class: 'doux petit' }, v.prof) : null,
+      ALINE_ETAT[v.aline] ? h('p', { class: 'petit etat' }, v.aline === 'fini' ? 'Aline a répondu dans votre discussion' : ALINE_ETAT[v.aline]) : null,
+      h('div', { class: 'actions' }, v.fait ? h('button', { class: 'nu', onclick: bascule }, 'Remettre à faire') : h('button', { class: 'valide', onclick: bascule }, "C'est fait"),
+        !v.fait && !['demande', 'pris'].includes(v.aline) ? h('button', { onclick: () => demande(v) }, 'Demander à Aline') : null,
+        long ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(k) : ouverts.add(k); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null)));
+}
+const triFaits = l => [...l].sort((a, b) => !!a.fait - !!b.fait); // ce qui reste à faire d'abord
+function avancee(l) {
+  const n = l.filter(x => x.fait).length, r = l.length - n, b = h('span', {}); b.style.width = n / l.length * 100 + '%';
+  return h('div', { class: 'avancee' }, h('div', { class: 'ligne' }, h('p', { class: 'titre pousse' }, r ? `Encore ${r} à faire` : 'Tout est fait'), h('p', { class: 'doux petit' }, `${n} sur ${l.length} faits`)), h('div', { class: 'barre', role: 'progressbar', 'aria-label': 'Devoirs faits', 'aria-valuemin': '0', 'aria-valuemax': String(l.length), 'aria-valuenow': String(n) }, b));
+}
 const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", prepare: "Aline a fait sa part : la suite est dans votre discussion", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" };
 const ECRANS = {
   accueil() {
@@ -249,7 +264,7 @@ const ECRANS = {
   },
   devoirs() {
     const l = vue.devoirs(), j = [...new Set(l.map(x => x.date))];
-    return h('div', {}, j.length ? j.map(x => h('section', { class: 'forme' }, h('h2', {}, 'Pour ' + dit(x)), h('ul', { class: 'liste' }, l.filter(v => v.date === x).map(ligneDevoir)))) : rien('Aucun devoir à venir.'),
+    return h('div', {}, l.length ? avancee(l) : null, j.length ? j.map(x => { const dj = l.filter(v => v.date === x), r = dj.filter(v => !v.fait).length; return h('section', { class: 'jourdev' }, h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, 'Pour ' + dit(x)), h('span', { class: 'petit ' + (r ? 'doux' : 'vert') }, r ? `${r} à faire` : 'Tout est fait')), h('ul', { class: 'devoirs' }, triFaits(dj).map(ligneDevoir))); }) : rien('Aucun devoir à venir.'),
       h('p', { class: 'doux petit' }, S.devoirs_lus ? `École Directe lu ${quand(S.devoirs_lus)}. « C'est fait » reste ici, ton prof ne le voit pas.` : ''));
   },
   agenda() {
@@ -262,8 +277,8 @@ const ECRANS = {
     const jours = Array.from({ length: nb }, (_, i) => new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + i)), choix = ev.filter(e => e.date === jourVu);
     return h('div', {}, h('div', { class: 'onglets' }, src.map(s => h('button', { class: 'cal', c: couleur(s), 'aria-pressed': String(!caches.has(s)), onclick: () => { caches.has(s) ? caches.delete(s) : caches.add(s); dessine(); } }, point(s), s.replace('Jours fériés et autres fêtes en France', 'Jours fériés')))),
       h('div', { class: 'ligne' }, h('h2', { class: 'pousse' }, moisVu.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })), h('button', { 'aria-label': 'Mois précédent', onclick: () => bouge(-1) }, '‹'), h('button', { onclick: () => { moisVu = new Date(); jourVu = iso(moisVu); dessine(); } }, "Aujourd'hui"), h('button', { 'aria-label': 'Mois suivant', onclick: () => bouge(1) }, '›')), h('br'),
-      h('div', { class: 'mois' }, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map(x => h('span', {}, x)), jours.map(x => { const i = iso(x), l = ev.filter(e => e.date === i); return h('button', { class: 'jour' + (x.getMonth() !== moisVu.getMonth() ? ' hors' : '') + (i === iso(new Date()) ? ' auj' : ''), 'aria-pressed': String(i === jourVu), 'aria-label': `${dit(i)}, ${l.length} élément${l.length > 1 ? 's' : ''}`, onclick: () => { jourVu = i; dessine(); } }, h('i', {}, String(x.getDate())), l.slice(0, 3).map(e => h('em', { c: couleur(e.source) }, e.nom))); })), h('br'),
-      h('section', { class: 'bloc' }, h('h2', {}, dit(jourVu).replace(/^./, c => c.toUpperCase())), h('button', { class: 'nu petit', onclick: () => { vueAgenda = 'jour'; dessine(); scrollTo(0, 0); } }, 'Voir la journée et les cours'), choix.length ? h('ul', { class: 'liste' }, choix.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, (e.heure ? e.heure + ', ' : '') + e.source)), lienSur(e.lien) ? h('a', { class: 'actionlien', href: e.lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir') : null))) : rien('Rien ce jour-là.')));
+      h('div', { class: 'mois' }, ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'].map(x => h('span', {}, x)), jours.map(x => { const i = iso(x), l = ev.filter(e => e.date === i); return h('button', { class: 'jour' + (x.getMonth() !== moisVu.getMonth() ? ' hors' : '') + (i === iso(new Date()) ? ' auj' : ''), 'aria-pressed': String(i === jourVu), 'aria-label': `${dit(i)}, ${l.length} élément${l.length > 1 ? 's' : ''}`, onclick: () => { jourVu = i; dessine(); } }, h('i', {}, String(x.getDate())), l.slice(0, 3).map(e => h('em', { c: couleur(e.source), class: e.fait ? 'fini' : null }, e.nom))); })), h('br'),
+      h('section', { class: 'bloc' }, h('h2', {}, dit(jourVu).replace(/^./, c => c.toUpperCase())), h('button', { class: 'nu petit', onclick: () => { vueAgenda = 'jour'; dessine(); scrollTo(0, 0); } }, 'Voir la journée et les cours'), choix.length ? h('ul', { class: 'liste' }, choix.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' + (e.fait ? ' fini' : '') }, e.nom), h('p', { class: 'doux petit' }, (e.heure ? e.heure + ', ' : '') + e.source + (e.fait ? ', fait' : ''))), lienSur(e.lien) ? h('a', { class: 'actionlien', href: e.lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir') : null))) : rien('Rien ce jour-là.')));
   },
   taches() {
     const F = { ouvertes: ['Ouvertes', t => t.statut !== 'fini'], finies: ['Finies', t => t.statut === 'fini'] }, l = vue.taches().filter(F[filtreTache][1]).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), nom = h('input', { maxlength: '200', required: true }), date = h('input', { type: 'date' });
@@ -323,7 +338,7 @@ function ecranSemaine() {
     !aCours ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, prises.some(x => x.conge) ? 'Vacances, pas de cours' : "L'emploi du temps de cette semaine n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, 'Voir la semaine de reprise') : null) : null,
     tete, cols.some(x => x.l.length) ? t : null,
     reste.length ? h('section', { class: 'bloc sans' }, h('h2', {}, 'À ne pas oublier'), h('ul', { class: 'liste' }, reste.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, `${dit(e.date)}, ${e.source}`)))))) : null,
-    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs de la semaine'), dv.length ? [...new Set(dv.map(x => x.date))].map(j => h('div', { class: 'devjour' }, h('p', { class: 'etat' }, 'Pour ' + dit(j)), h('ul', { class: 'liste' }, dv.filter(x => x.date === j).map(ligneDevoir)))) : rien('Aucun devoir à rendre.')),
+    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs de la semaine'), dv.length ? [...new Set(dv.map(x => x.date))].map(j => h('div', { class: 'devjour' }, h('p', { class: 'etat' }, 'Pour ' + dit(j)), h('ul', { class: 'devoirs' }, triFaits(dv.filter(x => x.date === j)).map(ligneDevoir)))) : rien('Aucun devoir à rendre.')),
     S.cours_lus ? h('p', { class: 'doux petit' }, `Touche un jour pour voir le détail. Emploi du temps lu ${quand(S.cours_lus)}.`) : null);
 }
 function ecranJour() {
@@ -335,7 +350,7 @@ function ecranJour() {
     entier.length ? h('ul', { class: 'liste entier' }, entier.map(e => h('li', { class: 'ligne' }, point(e.source), h('div', { class: 'pousse' }, h('p', { class: 'titre' }, e.nom), h('p', { class: 'doux petit' }, e.source))))) : null,
     !reels.length ? h('div', { class: 'bloc sans' }, h('p', { class: 'titre' }, conge ? 'Vacances, pas de cours' : connu || we ? 'Pas de cours' : "L'emploi du temps de ce jour n'est pas encore chargé"), suivant ? h('button', { onclick: () => { jourVu = suivant.date; dessine(); } }, `Prochains cours : ${dit(suivant.date)}`) : null) : null,
     l.length ? t : null,
-    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs pour ce jour'), dj.length ? h('ul', { class: 'liste' }, dj.map(ligneDevoir)) : [rien('Aucun devoir à rendre.'), dvs ? h('button', { onclick: () => { jourVu = dvs.date; dessine(); } }, `Prochains devoirs : ${dit(dvs.date)}`) : null]),
+    h('section', { class: 'bloc sans' }, h('h2', {}, 'Devoirs pour ce jour'), dj.length ? h('ul', { class: 'devoirs' }, triFaits(dj).map(ligneDevoir)) : [rien('Aucun devoir à rendre.'), dvs ? h('button', { onclick: () => { jourVu = dvs.date; dessine(); } }, `Prochains devoirs : ${dit(dvs.date)}`) : null]),
     routinesDu(jourVu).map(r => h('section', { class: 'bloc sans' }, h('h2', {}, r.nom + (r.heure ? `, ${r.heure}` : '')), jourVu <= auj ? etapes(r, jourVu) : h('ol', { class: 'doux' }, r.etapes.map(x => h('li', {}, x.t))))),
     S.cours_lus ? h('p', { class: 'doux petit' }, `Emploi du temps École Directe lu ${quand(S.cours_lus)}.`) : null);
 }
@@ -366,7 +381,11 @@ ECRANS.routines = () => {
     titre('En préparation', l.filter(r => r.etat !== 'prete')), noms.length ? [h('h2', { class: 'groupe' }, 'Dossiers'), noms.map(n => dossier(n, l.filter(r => r.etat === 'prete' && r.dossier === n), auj))] : null, titre('Les miennes', l.filter(r => r.etat === 'prete' && !r.dossier && r.type === 'moi').sort(ordreR)), titre('Celles d’Aline', l.filter(r => r.etat === 'prete' && !r.dossier && r.type === 'aline').sort(ordreR)), l.length ? null : rien('Aucune routine pour le moment.'));
 };
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
-function demande(x) { const tache = !!x.nom, nom = x.nom || x.objet, t = prompt(`Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, 'fais le'); if (t !== null) ordre({ a: tache ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || 'fais le' }, { dit: nom }); }
+function demande(x) {
+  const devoir = 'matiere' in x, nom = devoir ? `${matiere(x.matiere)}, pour ${dit(x.date)}` : x.nom || x.objet, defaut = devoir ? 'Explique-moi comment le faire' : 'fais le';
+  const t = prompt(devoir ? `Que veux-tu demander à Aline pour « ${nom} » ? Par exemple : explique-moi, fais un plan, interroge-moi.` : `Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, defaut);
+  if (t !== null) ordre({ a: devoir ? 'devoir_aline' : x.nom ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || defaut }, { dit: nom }).then(ok => { if (ok && devoir) dis('Demandé. La réponse arrive dans votre discussion, en 5 à 10 minutes.'); });
+}
 
 // ---------- post-it ----------
 let debut = 0;
