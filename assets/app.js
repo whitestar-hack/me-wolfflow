@@ -15,7 +15,7 @@ function h(t, p = {}, ...enfants) {
   }
   e.append(...enfants.flat(9).filter(x => x != null && x !== false)); return e;
 }
-const TRACES = { accueil: 'M3 11l9-7 9 7v9H3zM10 20v-6h4v6', mails: 'M3 6h18v12H3zM3 7l9 7 9-7', devoirs: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 9h6M9 13h6', agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', taches: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7', sites: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c5 6 5 12 0 18M12 3c-5 6-5 12 0 18', routines: 'M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1', coffre: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', verrou: 'M9 4H4v16h5M14 8l4 4-4 4M18 12H9', notes: 'M5 4h14v10l-6 6H5zM19 14h-6v6M8 9h8M8 13h3', maj: 'M20 11a8 8 0 10-2 6M20 5v6h-6' };
+const TRACES = { accueil: 'M3 11l9-7 9 7v9H3zM10 20v-6h4v6', mails: 'M3 6h18v12H3zM3 7l9 7 9-7', devoirs: 'M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 9h6M9 13h6', agenda: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', taches: 'M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7', sites: 'M12 3a9 9 0 100 18 9 9 0 000-18M3 12h18M12 3c5 6 5 12 0 18M12 3c-5 6-5 12 0 18', routines: 'M17 3l3 3-3 3M20 6H8a4 4 0 00-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 004-4v-1', coffre: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', verrou: 'M9 4H4v16h5M14 8l4 4-4 4M18 12H9', notes: 'M5 4h14v10l-6 6H5zM19 14h-6v6M8 9h8M8 13h3', reponses: 'M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5', maj: 'M20 11a8 8 0 10-2 6M20 5v6h-6' };
 function icone(n) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', TRACES[n]); s.append(p); return s; }
 let minuteur; function dis(t) { const a = $('#annonce'); a.textContent = t; a.classList.add('vu'); clearTimeout(minuteur); minuteur = setTimeout(() => a.classList.remove('vu'), 4500); }
 const lire = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
@@ -205,12 +205,14 @@ const MATIERES = { 'MATH EXP': ['Maths expertes', '#b59cf0'], MATHEMATIQUES: ['M
 const matiere = m => MATIERES[m]?.[0] || m.charAt(0) + m.slice(1).toLowerCase();
 
 // ---------- écrans ----------
-const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', routines: 'Routines', sites: 'Sites', coffre: 'Coffre' };
+const PAGES = { accueil: 'Accueil', mails: 'Mails', devoirs: 'Devoirs', agenda: 'Agenda', taches: 'Tâches', routines: 'Routines', reponses: 'Réponses', sites: 'Sites', coffre: 'Coffre' };
 function ouvreJour(x) { if (/^\d{4}-\d\d-\d\d$/.test(x)) { jourVu = x; vueAgenda = 'jour'; S && secrete ? (page === 'agenda' ? dessine() : va('agenda')) : page = 'agenda'; } }
+const adresse = p => p === 'reponses' ? '/réponses/' : '/', pageAdresse = () => /^\/r[ée]ponses\/?$/.test(decodeURIComponent(location.pathname).normalize('NFC')) ? 'reponses' : 'accueil';
+page = pageAdresse(); history.replaceState({ p: page }, '');
 if (location.hash.startsWith('#jour=')) { ouvreJour(location.hash.slice(6)); history.replaceState(null, '', '/'); }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.jour) ouvreJour(String(e.data.jour)); }); // notification touchée
-function va(p) { if (p !== page) history.pushState({ p }, ''); page = p; dessine(); scrollTo(0, 0); }
-addEventListener('popstate', e => { page = PAGES[e.state?.p] ? e.state.p : 'accueil'; dessine(); scrollTo(0, 0); }); // bouton retour du téléphone
+function va(p) { if (p !== page) history.pushState({ p }, '', adresse(p)); page = p; dessine(); scrollTo(0, 0); }
+addEventListener('popstate', e => { page = PAGES[e.state?.p] ? e.state.p : pageAdresse(); dessine(); scrollTo(0, 0); }); // bouton retour du téléphone
 function dessine() {
   if (!S || !secrete) return;
   const nb = { mails: vue.mails().filter(m => !m.fait).length, devoirs: vue.devoirs().filter(x => !x.fait).length };
@@ -231,9 +233,10 @@ function ligneDevoir(v) {
     h('button', { class: 'rond', role: 'checkbox', 'aria-checked': String(!!v.fait), 'aria-label': `${nom}, devoir fait`, onclick: bascule }, h('span', { class: 'coche', 'aria-hidden': 'true' })),
     h('div', { class: 'pousse' }, h('div', { class: 'haut' }, h('p', { class: 'titre' }, nom), estControle(v) ? h('span', { class: 'puce controle' }, 'Contrôle') : null, h('span', { class: 'puce ' + (v.fait ? 'ok' : 'reste') }, v.fait ? 'Fait' : 'À faire')),
       h('p', { class: 'corps' }, texteLie(long && !o ? v.texte.split('\n')[0].slice(0, 90).trim() + '…' : v.texte)), v.prof ? h('p', { class: 'doux petit' }, v.prof) : null,
-      ALINE_ETAT[v.aline] ? h('p', { class: 'petit etat' }, v.aline === 'fini' ? 'Aline a répondu dans votre discussion' : ALINE_ETAT[v.aline]) : null,
+      ALINE_ETAT[v.aline] ? h('p', { class: 'petit etat' }, v.aline === 'fini' ? 'Aline a répondu' : ALINE_ETAT[v.aline]) : null,
       h('div', { class: 'actions' }, v.fait ? h('button', { class: 'nu', onclick: bascule }, 'Remettre à faire') : h('button', { class: 'valide', onclick: bascule }, "C'est fait"),
         !v.fait && !['demande', 'pris'].includes(v.aline) ? h('button', { onclick: () => demande(v) }, 'Demander à Aline') : null,
+        reponseDe(v.id) ? h('button', { onclick: () => voirReponse(reponseDe(v.id)) }, 'Voir la réponse') : null,
         long ? h('button', { class: 'nu', onclick: () => { o ? ouverts.delete(k) : ouverts.add(k); dessine(); } }, o ? 'Réduire' : 'Lire tout') : null)));
 }
 const triFaits = l => [...l].sort((a, b) => !!a.fait - !!b.fait); // ce qui reste à faire d'abord
@@ -380,11 +383,47 @@ ECRANS.routines = () => {
   return h('div', {}, h('form', { class: 'forme', onsubmit: e => { e.preventDefault(); if (t.value.trim()) { t.blur(); ordre({ a: 'routine_genere', desc: t.value.trim() }, { dit: 'nouvelle routine' }); } } }, h('label', {}, 'Décris ta routine', t), h('p', { class: 'doux petit' }, 'Des étapes à cocher pour toi, ou un travail pour Aline, par exemple « Aline, chaque dimanche à 18h, résume ma semaine de cours ».'), h('button', { class: 'fort', type: 'submit' }, 'Générer la routine')),
     titre('En préparation', l.filter(r => r.etat !== 'prete')), noms.length ? [h('h2', { class: 'groupe' }, 'Dossiers'), noms.map(n => dossier(n, l.filter(r => r.etat === 'prete' && r.dossier === n), auj))] : null, titre('Les miennes', l.filter(r => r.etat === 'prete' && !r.dossier && r.type === 'moi').sort(ordreR)), titre('Celles d’Aline', l.filter(r => r.etat === 'prete' && !r.dossier && r.type === 'aline').sort(ordreR)), l.length ? null : rien('Aucune routine pour le moment.'));
 };
+// ---------- réponses ----------
+// Mise en forme simple, construite élément par élément : aucun HTML reçu n'est jamais interprété.
+function enLigne(t) {
+  return t.split(/(`[^`\n]+`|\*\*[^\n]+?\*\*|(?<![\w*])\*(?=\S)[^*\n]*[^*\s]\*(?![\w*])|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>")\]]+)/).map((x, i) => {
+    if (!(i % 2)) return x;
+    if (x[0] === '`') return h('code', {}, x.slice(1, -1)); if (x.startsWith('**')) return h('strong', {}, enLigne(x.slice(2, -2))); if (x[0] === '*') return h('em', {}, x.slice(1, -1));
+    const m = x.match(/^\[([^\]]+)\]\((.+)\)$/); return h('a', { href: m ? m[2] : x, target: '_blank', rel: 'noopener noreferrer' }, m ? m[1] : x);
+  });
+}
+function miseEnForme(t) {
+  const l = (t || '').replace(/\r/g, '').split('\n'), z = [], puce = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/, cases = x => x.trim().replace(/^\||\|$/g, '').split('|').map(y => y.trim());
+  for (let i = 0; i < l.length;) {
+    const x = l[i]; let m;
+    if (!x.trim() || /^\s*-{3,}\s*$/.test(x)) { i++; continue; }
+    if (x.trim().startsWith('```')) { const c = []; i++; while (i < l.length && !l[i].trim().startsWith('```')) c.push(l[i++]); i++; z.push(h('pre', {}, h('code', {}, c.join('\n')))); continue; }
+    if (m = x.match(/^#{1,6}\s+(.*)$/)) { z.push(h('h3', {}, enLigne(m[1]))); i++; continue; }
+    if (x.includes('|') && /^\s*\|?[\s:|-]*-[\s:|-]*$/.test(l[i + 1] || '') && l[i + 1].includes('|')) { const r = []; for (i += 2; i < l.length && l[i].includes('|'); i++) r.push(cases(l[i])); z.push(h('div', { class: 'tableau' }, h('table', {}, h('thead', {}, h('tr', {}, cases(x).map(y => h('th', {}, enLigne(y))))), h('tbody', {}, r.map(y => h('tr', {}, y.map(c => h('td', {}, enLigne(c))))))))); continue; }
+    if (m = x.match(puce)) { const num = !!m[1], debut = +m[1] || 1, li = []; while (i < l.length && (m = l[i].match(puce)) && !!m[1] === num) { li.push(h('li', { class: /^\s{2,}/.test(l[i]) ? 'sous' : null }, enLigne(m[2]))); i++; } z.push(h(num ? 'ol' : 'ul', num ? { start: String(debut) } : {}, li)); continue; }
+    if (/^>\s?/.test(x)) { const c = []; while (i < l.length && /^>\s?/.test(l[i])) c.push(l[i++].replace(/^>\s?/, '')); z.push(h('blockquote', {}, enLigne(c.join('\n')))); continue; }
+    const c = [x]; i++; while (i < l.length && l[i].trim() && !/^(#{1,6}\s|>|\s*```|\s*\|)/.test(l[i]) && !puce.test(l[i])) c.push(l[i++]); z.push(h('p', {}, enLigne(c.join('\n'))));
+  }
+  return z;
+}
+const ARCHIVE = 14 * 86400; let filtreReponse = 'recentes';
+const reponseDe = devoir => (S.reponses || []).find(r => r.devoir === devoir), ancienne = r => Date.now() / 1000 - r.t > ARCHIVE;
+const titreReponse = r => r.matiere ? `${matiere(r.matiere)}, pour ${jourDe(r.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}` : r.titre;
+function voirReponse(r) { ouverts.add('rep-' + r.id); filtreReponse = ancienne(r) ? 'archives' : 'recentes'; va('reponses'); document.getElementById('rep-' + r.id)?.scrollIntoView({ block: 'start' }); }
+ECRANS.reponses = () => {
+  const F = { recentes: ['Récentes', r => !ancienne(r)], archives: ['Archives', ancienne] }, tout = S.reponses || [], l = tout.filter(F[filtreReponse][1]), jour = t => new Date(t * 1000).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: iso(new Date(t * 1000)).slice(0, 4) === iso(new Date()).slice(0, 4) ? undefined : 'numeric' });
+  return h('div', {}, h('div', { class: 'onglets' }, Object.entries(F).map(([k, [n, f]]) => h('button', { 'aria-pressed': String(filtreReponse === k), onclick: () => { filtreReponse = k; dessine(); } }, `${n} (${tout.filter(f).length})`))),
+    l.map(r => { const k = 'rep-' + r.id, e = h('details', { class: 'dossier reponse', id: k, c: MATIERES[r.matiere]?.[1] || '#8b95a1' }, h('summary', {}, h('span', { class: 'pousse' }, h('span', { class: 'titre' }, titreReponse(r)), h('span', { class: 'doux petit' }, jour(r.t)))),
+      h('div', { class: 'contenu' }, r.demande ? h('p', { class: 'question' }, h('span', { class: 'doux petit' }, 'Ta demande'), r.demande) : null, h('div', { class: 'texte' }, miseEnForme(r.texte)), h('div', { class: 'actions' }, h('button', { onclick: () => copie(r.texte) }, 'Copier la réponse'))));
+      e.open = ouverts.has(k); e.addEventListener('toggle', () => e.open ? ouverts.add(k) : ouverts.delete(k)); return e; }),
+    l.length ? null : rien(filtreReponse === 'archives' ? 'Aucune réponse archivée.' : "Aucune réponse récente. Utilise « Demander à Aline » sur un devoir : elle s'affichera ici."),
+    h('p', { class: 'doux petit' }, 'Une réponse passe dans les archives au bout de 2 semaines.'));
+};
 function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl.box.open(r.slice(56), r.slice(32, 56), r.slice(0, 32), k))); } catch { return null; } }
 function demande(x) {
   const devoir = 'matiere' in x, nom = devoir ? `${matiere(x.matiere)}, pour ${dit(x.date)}` : x.nom || x.objet, defaut = devoir ? 'Explique-moi comment le faire' : 'fais le';
   const t = prompt(devoir ? `Que veux-tu demander à Aline pour « ${nom} » ? Par exemple : explique-moi, fais un plan, interroge-moi.` : `Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, defaut);
-  if (t !== null) ordre({ a: devoir ? 'devoir_aline' : x.nom ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || defaut }, { dit: nom }).then(ok => { if (ok && devoir) dis('Demandé. La réponse arrive dans votre discussion, en 5 à 10 minutes.'); });
+  if (t !== null) ordre({ a: devoir ? 'devoir_aline' : x.nom ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || defaut }, { dit: nom }).then(ok => { if (ok && devoir) dis('Demandé. La réponse arrive sur Telegram et dans Réponses, en 5 à 10 minutes.'); });
 }
 
 // ---------- post-it ----------
