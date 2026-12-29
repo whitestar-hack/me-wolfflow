@@ -244,7 +244,7 @@ function avancee(l) {
   const n = l.filter(x => x.fait).length, r = l.length - n, b = h('span', {}); b.style.width = n / l.length * 100 + '%';
   return h('div', { class: 'avancee' }, h('div', { class: 'ligne' }, h('p', { class: 'titre pousse' }, r ? `Encore ${r} à faire` : 'Tout est fait'), h('p', { class: 'doux petit' }, `${n} sur ${l.length} faits`)), h('div', { class: 'barre', role: 'progressbar', 'aria-label': 'Devoirs faits', 'aria-valuemin': '0', 'aria-valuemax': String(l.length), 'aria-valuenow': String(n) }, b));
 }
-const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", prepare: "Aline a fait sa part : la suite est dans votre discussion", probleme: "Aline n'a pas pu : elle t'explique dans la discussion" };
+const ALINE_ETAT = { demande: 'Demandé à Aline', pris: "Aline s'en occupe", fini: "Aline l'a fait", prepare: "Aline a fait sa part : lis sa réponse pour la suite", probleme: "Aline n'a pas pu : lis sa réponse" };
 const ECRANS = {
   accueil() {
     const auj = iso(new Date()), m = vue.mails().filter(m => !m.fait), t = vue.taches().filter(t => t.statut !== 'fini').sort((a, b) => (a.date || '9').localeCompare(b.date || '9')), dv = vue.devoirs().filter(x => !x.fait), ev = evenements().filter(e => e.date >= auj && S.agenda.some(a => a.source === e.source));
@@ -433,7 +433,7 @@ function ouvreBloc(t, k) { try { const r = d(t); return JSON.parse(D.decode(nacl
 function demande(x) {
   const devoir = 'matiere' in x, nom = devoir ? `${matiere(x.matiere)}, pour ${dit(x.date)}` : x.nom || x.objet, defaut = devoir ? 'Explique-moi comment le faire' : 'fais le';
   const t = prompt(devoir ? `Que veux-tu demander à Aline pour « ${nom} » ? Par exemple : explique-moi, fais un plan, interroge-moi.` : `Que doit faire Aline pour « ${nom} » ? Tu peux préciser, ou laisser « fais le ».`, defaut);
-  if (t !== null) ordre({ a: devoir ? 'devoir_aline' : x.nom ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || defaut }, { dit: nom }).then(ok => { if (ok && devoir) dis('Demandé. La réponse arrive sur Telegram et dans Réponses, en 5 à 10 minutes.'); });
+  if (t !== null) ordre({ a: devoir ? 'devoir_aline' : x.nom ? 'tache_aline' : 'mail_aline', id: x.id, texte: t.trim() || defaut }, { dit: nom }).then(ok => { if (ok && devoir) dis('Demandé. La réponse arrive dans Réponses, en 5 à 10 minutes.'); });
 }
 
 // ---------- post-it ----------
